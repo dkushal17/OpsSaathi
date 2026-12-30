@@ -1,0 +1,4 @@
+# Fixed versions, so every computer installs the same thing. Python 3.11.
+python-docx==1.2.0   # reads Word SOPs
+openpyxl==3.1.5      # reads Excel SOPs
+pytest==9.2.0        # runs the tests

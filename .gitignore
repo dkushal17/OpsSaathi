@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.sqlite3
+chroma_db/
+.claude/settings.local.json
+.streamlit/secrets.toml
+
+# Private planning notes, kept on this laptop only
+.claude/
+CLAUDE.md
+docs/
