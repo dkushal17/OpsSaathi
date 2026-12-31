@@ -67,6 +67,22 @@ CREATE TABLE IF NOT EXISTS sop_sections (
     PRIMARY KEY (document, section)
 );
 """,
+    # 3. Approved rules. Only app/rules/load_rules.py fills this table.
+    """
+CREATE TABLE rules (
+    rule_id             TEXT PRIMARY KEY,
+    claim_types         TEXT NOT NULL,
+    comparison          TEXT NOT NULL CHECK (comparison IN ('any', 'above', 'at_least')),
+    amount              INTEGER,
+    required_documents  TEXT,
+    report_within_days  INTEGER,
+    source_document     TEXT NOT NULL,
+    source_section      TEXT NOT NULL,
+    quote               TEXT NOT NULL,
+    CHECK ((comparison = 'any') = (amount IS NULL)),
+    CHECK ((required_documents IS NULL) != (report_within_days IS NULL))
+);
+""",
 ]
 
 

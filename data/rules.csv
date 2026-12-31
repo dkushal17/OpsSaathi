@@ -1,0 +1,11 @@
+rule_id,status,claim_types,comparison,amount,required_documents,report_within_days,source_document,source_section,quote
+R01,approved,motor_own_damage,any,,Claim form; RC copy; Driving licence copy; Repair estimate,,MOT-01 v2.0,3. Documents for own damage claims,"Claim amount: Any amount | Documents needed: Claim form, RC copy, driving licence copy, repair estimate"
+R02,approved,motor_own_damage,at_least,50000,Surveyor report,,MOT-01 v2.0,3. Documents for own damage claims,"Claim amount: ₹50,000 and above | Documents needed: All of the above, and a surveyor report"
+R03,approved,motor_own_damage,above,500000,Second surveyor report,,MOT-01 v2.0,3. Documents for own damage claims,"Claim amount: Above ₹5,00,000 | Documents needed: All of the above, and a second surveyor report"
+R04,approved,motor_theft,any,,Claim form; RC copy; FIR copy; Both vehicle keys,,MOT-01 v2.0,4. Documents for theft claims,"These are needed for every theft claim, whatever the amount: - Claim form - RC copy - FIR copy - Both vehicle keys"
+R05,approved,health_illness; health_accident,any,,Claim form; Discharge summary; Original bills; Photo ID,,HLT-01 v1.0,3. Documents by claim amount,"Claim amount: Any amount | Documents needed: Claim form, discharge summary, original bills, photo ID"
+R06,approved,health_illness; health_accident,above,100000,PAN card copy,,HLT-01 v1.0,3. Documents by claim amount,"Claim amount: Above ₹1,00,000 | Documents needed: All of the above, and a PAN card copy"
+R07,approved,health_illness; health_accident,at_least,500000,Medical officer's report,,HLT-01 v1.0,3. Documents by claim amount,"Claim amount: ₹5,00,000 and above | Documents needed: All of the above, and a medical officer's report"
+R08,approved,health_accident,any,,Medico-legal certificate,,HLT-01 v1.0,4. Extra document for accidents,"Every health accident claim also needs a medico-legal certificate from the hospital, whatever the amount."
+R09,approved,motor_own_damage; motor_theft,any,,,3,MOT-01 v2.0,2. Time to report a claim,The customer must report an accident or theft within 3 days.
+R10,approved,health_illness; health_accident,any,,,15,HLT-01 v1.0,2. Time to report a claim,The customer must report the claim within 15 days of leaving hospital.
