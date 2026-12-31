@@ -23,7 +23,7 @@ PDF_SOURCE = PROJECT_FOLDER / "data" / "pdf_source"
 
 EXPECTED_COUNTS = {
     "fact": 8, "exact_limit": 7, "old_or_current": 4, "details_missing": 3,
-    "not_covered": 7, "outside": 2, "claim_lookup": 4, "action": 5,
+    "not_covered": 8, "outside": 2, "claim_lookup": 4, "action": 5,
 }
 UNKNOWN_CLAIM = "CLM-1099"  # used on purpose: this claim must not exist
 
