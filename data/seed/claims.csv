@@ -1,0 +1,16 @@
+claim_id,policy_number,customer_name,phone,claim_type,amount,event_date,reported_date,status
+CLM-1001,POL-M-4001,Ramesh Patil,00000 01001,motor_own_damage,35000,2026-12-26,2026-12-28,Registered
+CLM-1002,POL-M-4002,Sunita Rao,00000 01002,motor_own_damage,50000,2026-12-14,2026-12-16,Documents Pending
+CLM-1003,POL-M-4003,Imran Shaikh,00000 01003,motor_own_damage,400000,2026-12-08,2026-12-09,Under Review
+CLM-1004,POL-M-4004,Kavita Menon,00000 01004,motor_own_damage,500000,2026-12-10,2026-12-12,Under Review
+CLM-1005,POL-M-4005,Harpreet Gill,00000 01005,motor_own_damage,500001,2026-12-11,2026-12-14,Documents Pending
+CLM-1006,POL-M-4006,Anil Deshmukh,00000 01006,motor_own_damage,750000,2026-11-20,2026-11-21,Approved
+CLM-1007,POL-M-4007,Farah Khan,00000 01007,motor_theft,620000,2026-12-17,2026-12-18,Documents Pending
+CLM-1008,POL-M-4008,Joseph Dsouza,00000 01008,motor_theft,280000,2026-09-05,2026-09-06,Settled
+CLM-1009,POL-H-7001,Ramesh Patil,00000 01001,health_illness,45000,2026-12-20,2026-12-29,Registered
+CLM-1010,POL-H-7002,Meena Iyer,00000 01010,health_illness,100000,2026-12-05,2026-12-11,Under Review
+CLM-1011,POL-H-7003,Suresh Nair,00000 01011,health_illness,500000,2026-12-09,2026-12-19,Documents Pending
+CLM-1012,POL-H-7004,Pooja Agarwal,00000 01012,health_illness,320000,2026-11-18,2026-11-25,Approved
+CLM-1013,POL-H-7005,Vikram Singh,00000 01013,health_accident,80000,2026-12-12,2026-12-17,Documents Pending
+CLM-1014,POL-H-7006,Lata Joshi,00000 01014,health_illness,60000,2026-10-01,2026-10-21,Rejected
+CLM-1015,POL-M-4009,Deepak Verma,00000 01015,motor_own_damage,28000,2026-10-10,2026-10-12,Closed

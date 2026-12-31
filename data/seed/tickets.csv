@@ -1,0 +1,5 @@
+ticket_id,claim_id,category,description,status,created_by,created_date
+TKT-501,CLM-1007,Document query,Customer sent a blurred phone photo of the FIR. Is it acceptable?,Open,executive_1,2026-12-22
+TKT-502,CLM-1014,Late claim review,Reported 20 days after discharge. The customer gave no reason.,Closed,executive_2,2026-10-21
+TKT-503,CLM-1014,Appeal,Customer disagrees with the rejection and says they were still unwell.,Open,executive_2,2026-11-16
+TKT-504,,Complaint,Caller waited 40 minutes on the helpline and has not registered a claim yet.,Open,executive_1,2026-12-29

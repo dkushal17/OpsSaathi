@@ -13,3 +13,7 @@ chroma_db/
 .claude/
 CLAUDE.md
 docs/
+
+# Lock files left by document editors
+*.folio-lock
+~$*

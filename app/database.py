@@ -1,0 +1,105 @@
+"""Creates the claims database and fills it with the sample data.
+
+Used by: the tests now, and the app when it starts (from Stage 3).
+Edit here: the tables and their columns. If you add a column, also add it to the
+matching CSV file in data/seed/ and to the INSERT statement below.
+
+To create the database by hand: .venv\\Scripts\\python -m app.database
+"""
+import csv
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+from app.config import DATABASE_FILE, SAMPLE_DATA_FOLDER
+
+# The CHECK rules make the database refuse bad data, even if other code has a mistake.
+# "date(x) IS x" is true only for real dates written as 2026-12-31.
+TABLES = """
+CREATE TABLE IF NOT EXISTS claims (
+    claim_id       TEXT PRIMARY KEY,
+    policy_number  TEXT NOT NULL,
+    customer_name  TEXT NOT NULL,
+    phone          TEXT NOT NULL,
+    claim_type     TEXT NOT NULL CHECK (claim_type IN
+                   ('motor_own_damage', 'motor_theft', 'health_illness', 'health_accident')),
+    amount         INTEGER NOT NULL CHECK (typeof(amount) = 'integer' AND amount > 0),
+    event_date     TEXT NOT NULL CHECK (date(event_date) IS event_date),
+    reported_date  TEXT NOT NULL CHECK (date(reported_date) IS reported_date),
+    status         TEXT NOT NULL CHECK (status IN
+                   ('Registered', 'Documents Pending', 'Under Review', 'Approved',
+                    'Settled', 'Rejected', 'Closed'))
+);
+
+CREATE TABLE IF NOT EXISTS claim_documents (
+    claim_id  TEXT NOT NULL REFERENCES claims (claim_id),
+    document  TEXT NOT NULL,
+    PRIMARY KEY (claim_id, document)
+);
+
+CREATE TABLE IF NOT EXISTS tickets (
+    ticket_id     TEXT PRIMARY KEY,
+    claim_id      TEXT REFERENCES claims (claim_id),
+    category      TEXT NOT NULL CHECK (category IN
+                  ('Document query', 'Late claim review', 'Payment issue', 'Complaint', 'Appeal')),
+    description   TEXT NOT NULL,
+    status        TEXT NOT NULL CHECK (status IN ('Open', 'Closed')),
+    created_by    TEXT NOT NULL,
+    created_date  TEXT NOT NULL CHECK (date(created_date) IS created_date)
+);
+"""
+
+
+def connect(database_file: Path = DATABASE_FILE) -> sqlite3.Connection:
+    """Open the database. Rows can be read by column name, such as row["status"]."""
+    connection = sqlite3.connect(database_file)
+    connection.row_factory = sqlite3.Row
+    # SQLite ignores links between tables unless this is switched on for each connection.
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
+def read_csv(file: Path) -> list[dict]:
+    """Read a CSV file as a list of rows. Empty cells become None."""
+    # utf-8-sig also accepts the hidden mark Excel adds when it saves a CSV.
+    with open(file, encoding="utf-8-sig", newline="") as opened_file:
+        return [
+            {column: value or None for column, value in row.items()}
+            for row in csv.DictReader(opened_file)
+        ]
+
+
+def load_sample_data(connection: sqlite3.Connection, folder: Path = SAMPLE_DATA_FOLDER) -> None:
+    """Copy the three CSV files into the tables. If any row is bad, nothing is saved."""
+    with connection:
+        connection.executemany(
+            """INSERT INTO claims VALUES (:claim_id, :policy_number, :customer_name, :phone,
+               :claim_type, :amount, :event_date, :reported_date, :status)""",
+            read_csv(folder / "claims.csv"),
+        )
+        connection.executemany(
+            "INSERT INTO claim_documents VALUES (:claim_id, :document)",
+            read_csv(folder / "claim_documents.csv"),
+        )
+        connection.executemany(
+            """INSERT INTO tickets VALUES (:ticket_id, :claim_id, :category, :description,
+               :status, :created_by, :created_date)""",
+            read_csv(folder / "tickets.csv"),
+        )
+
+
+def prepare_database(database_file: Path = DATABASE_FILE) -> None:
+    """Create the tables, and load the sample data only if there are no claims yet."""
+    with closing(connect(database_file)) as connection:
+        connection.executescript(TABLES)
+        claim_count = connection.execute("SELECT COUNT(*) FROM claims").fetchone()[0]
+        if claim_count == 0:
+            load_sample_data(connection)
+
+
+if __name__ == "__main__":
+    prepare_database()
+    with closing(connect()) as connection:
+        for table in ("claims", "claim_documents", "tickets"):
+            count = connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            print(f"{table}: {count} rows")
