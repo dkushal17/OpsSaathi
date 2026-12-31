@@ -10,8 +10,9 @@ from contextlib import closing
 
 import pytest
 
+from app import database
 from app.config import SAMPLE_DATA_FOLDER
-from app.database import TABLES, connect, load_sample_data, prepare_database
+from app.database import connect, load_sample_data, prepare_database, update_tables
 
 
 @pytest.fixture
@@ -77,7 +78,35 @@ def test_one_bad_row_means_nothing_is_loaded(tmp_path):
         file.write("TKT-999,CLM-9999,Appeal,This claim does not exist,Open,executive_1,2026-12-29\n")
 
     with closing(connect(tmp_path / "bad.db")) as connection:
-        connection.executescript(TABLES)
+        update_tables(connection)
         with pytest.raises(sqlite3.IntegrityError):
             load_sample_data(connection, folder)
         assert count(connection, "claims") == 0
+
+
+def test_new_migration_keeps_saved_data(database_file, connection, monkeypatch):
+    with connection:
+        connection.execute("UPDATE claims SET status = 'Approved' WHERE claim_id = 'CLM-1004'")
+    new_column = "ALTER TABLE claims ADD COLUMN test_note TEXT;"
+    monkeypatch.setattr(database, "MIGRATIONS", [*database.MIGRATIONS, new_column])
+
+    prepare_database(database_file)
+    prepare_database(database_file)  # running it twice would fail if the migration ran again
+
+    claim = connection.execute("SELECT * FROM claims WHERE claim_id = 'CLM-1004'").fetchone()
+    assert claim["status"] == "Approved"
+    assert claim["test_note"] is None
+    assert count(connection, "claims") == 15
+
+
+def test_failed_migration_changes_nothing(database_file, connection, monkeypatch):
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    broken = "ALTER TABLE claims ADD COLUMN test_note TEXT; ALTER TABLE no_such_table ADD COLUMN x TEXT;"
+    monkeypatch.setattr(database, "MIGRATIONS", [*database.MIGRATIONS, broken])
+
+    with pytest.raises(sqlite3.OperationalError):
+        prepare_database(database_file)
+
+    claim = connection.execute("SELECT * FROM claims").fetchone()
+    assert "test_note" not in claim.keys()
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == version

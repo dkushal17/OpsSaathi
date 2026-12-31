@@ -1,10 +1,10 @@
-"""Creates the claims database and fills it with the sample data.
+"""Creates the database tables and fills the claims tables with the sample data.
 
-Used by: the tests now, and the app when it starts (from Stage 3).
-Edit here: the tables and their columns. If you add a column, also add it to the
-matching CSV file in data/seed/ and to the INSERT statement below.
+Used by: app/ingest/import_sops.py and the tests now, and the app when it starts (from Stage 3).
+Edit here: to change a table, add a new entry at the end of MIGRATIONS. If you add a column
+to a claims table, also add it to its CSV in data/seed/ and to the INSERT statement below.
 
-To create the database by hand: .venv\\Scripts\\python -m app.database
+To create or update the database by hand: .venv\\Scripts\\python -m app.database
 """
 import csv
 import sqlite3
@@ -13,9 +13,15 @@ from pathlib import Path
 
 from app.config import DATABASE_FILE, SAMPLE_DATA_FOLDER
 
+# Every change to the tables, oldest first. The database remembers how many it already has, so
+# each one runs once and saved data is kept.
+# Never edit, reorder or remove an entry: databases that already ran it would not notice.
+#
 # The CHECK rules make the database refuse bad data, even if other code has a mistake.
 # "date(x) IS x" is true only for real dates written as 2026-12-31.
-TABLES = """
+MIGRATIONS = [
+    # 1. Claims, their documents and tickets
+    """
 CREATE TABLE IF NOT EXISTS claims (
     claim_id       TEXT PRIMARY KEY,
     policy_number  TEXT NOT NULL,
@@ -47,7 +53,21 @@ CREATE TABLE IF NOT EXISTS tickets (
     created_by    TEXT NOT NULL,
     created_date  TEXT NOT NULL CHECK (date(created_date) IS created_date)
 );
-"""
+""",
+    # 2. SOP sections
+    """
+CREATE TABLE IF NOT EXISTS sop_sections (
+    document        TEXT NOT NULL,
+    section         TEXT NOT NULL,
+    text            TEXT NOT NULL CHECK (text != ''),
+    effective_date  TEXT NOT NULL CHECK (date(effective_date) IS effective_date),
+    status          TEXT NOT NULL CHECK (status IN ('current', 'outdated', 'upcoming')),
+    access          TEXT NOT NULL CHECK (access IN ('All staff', 'Managers only')),
+    file_name       TEXT NOT NULL,
+    PRIMARY KEY (document, section)
+);
+""",
+]
 
 
 def connect(database_file: Path = DATABASE_FILE) -> sqlite3.Connection:
@@ -57,6 +77,22 @@ def connect(database_file: Path = DATABASE_FILE) -> sqlite3.Connection:
     # SQLite ignores links between tables unless this is switched on for each connection.
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
+
+
+def update_tables(connection: sqlite3.Connection) -> None:
+    """Run the migrations this database doesn't have yet. If one fails, that one is undone."""
+    # user_version is a number SQLite keeps inside the database file. A new file has 0.
+    done = connection.execute("PRAGMA user_version").fetchone()[0]
+    # Rebuilding a table means dropping the old one, which the links would otherwise block.
+    connection.execute("PRAGMA foreign_keys = OFF")
+    try:
+        for number, sql in enumerate(MIGRATIONS[done:], start=done + 1):
+            connection.executescript(f"BEGIN; {sql} PRAGMA user_version = {number}; COMMIT;")
+    except sqlite3.Error:
+        connection.rollback()
+        raise
+    finally:
+        connection.execute("PRAGMA foreign_keys = ON")
 
 
 def read_csv(file: Path) -> list[dict]:
@@ -89,9 +125,9 @@ def load_sample_data(connection: sqlite3.Connection, folder: Path = SAMPLE_DATA_
 
 
 def prepare_database(database_file: Path = DATABASE_FILE) -> None:
-    """Create the tables, and load the sample data only if there are no claims yet."""
+    """Create or update the tables, and load the sample data only if there are no claims yet."""
     with closing(connect(database_file)) as connection:
-        connection.executescript(TABLES)
+        update_tables(connection)
         claim_count = connection.execute("SELECT COUNT(*) FROM claims").fetchone()[0]
         if claim_count == 0:
             load_sample_data(connection)

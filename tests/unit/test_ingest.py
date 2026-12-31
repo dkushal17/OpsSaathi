@@ -4,11 +4,17 @@ Run with: .venv\\Scripts\\python -m pytest
 Edit here: when you add an SOP file, or change how files are read.
 """
 import re
+from collections import Counter
+from contextlib import closing
+from datetime import date
 
 import pytest
 
 from app.config import PROJECT_FOLDER
-from app.ingest.read_files import clean_rows, read_file
+from app.database import connect, prepare_database, read_csv
+from app.ingest.import_sops import import_sops
+from app.ingest.read_files import Block, clean_rows, read_file
+from app.ingest.split import read_replaced_document, split_sections
 
 SOPS = PROJECT_FOLDER / "data" / "sops"
 PDF_SOURCE = PROJECT_FOLDER / "data" / "pdf_source"
@@ -83,3 +89,78 @@ def test_uneven_pdf_table_is_refused():
 def test_unknown_file_type_is_refused(tmp_path):
     with pytest.raises(ValueError, match="Cannot read"):
         read_file(tmp_path / "sop.txt")
+
+
+# From here on: splitting into sections, versions and saving.
+
+@pytest.fixture
+def connection(tmp_path):
+    prepare_database(tmp_path / "test.db")
+    with closing(connect(tmp_path / "test.db")) as opened:
+        yield opened
+
+
+def statuses(connection):
+    return dict(connection.execute("SELECT DISTINCT document, status FROM sop_sections").fetchall())
+
+
+def test_every_section_is_saved_once_and_traces_to_its_file(connection):
+    import_sops(connection)
+    import_sops(connection)  # a second import must replace the sections, not add them again
+    rows = connection.execute("SELECT * FROM sop_sections").fetchall()
+    assert Counter(row["document"] for row in rows) == {
+        "REG-01 v1.0": 5, "MOT-01 v1.0": 5, "MOT-01 v2.0": 5,
+        "HLT-01 v1.0": 5, "STS-01 v1.0": 5, "SVC-01 v1.0": 3,
+    }
+    for row in rows:
+        assert (SOPS / row["file_name"]).exists()
+        assert row["file_name"].startswith(row["document"].replace(" ", "_"))
+
+
+def test_table_rows_keep_their_column_names(connection):
+    import_sops(connection)
+    text = connection.execute(
+        "SELECT text FROM sop_sections WHERE document = 'MOT-01 v2.0' AND section LIKE '3.%'"
+    ).fetchone()["text"]
+    assert ("Claim amount: Above ₹5,00,000 | "
+            "Documents needed: All of the above, and a second surveyor report") in text
+
+
+def test_old_version_is_outdated_only_after_the_new_one_starts(connection):
+    import_sops(connection, today=date(2026, 6, 30))
+    assert statuses(connection)["MOT-01 v1.0"] == "current"
+    assert statuses(connection)["MOT-01 v2.0"] == "upcoming"
+
+    import_sops(connection, today=date(2026, 7, 1))
+    assert statuses(connection)["MOT-01 v1.0"] == "outdated"
+    assert statuses(connection)["MOT-01 v2.0"] == "current"
+    assert statuses(connection)["HLT-01 v1.0"] == "current"
+
+
+def test_only_the_exceptions_sheet_is_for_managers(connection):
+    import_sops(connection)
+    rows = connection.execute("SELECT section FROM sop_sections WHERE access = 'Managers only'").fetchall()
+    assert [row["section"] for row in rows] == ["3. Late claim exceptions"]
+
+
+def test_every_source_in_the_test_questions_is_a_current_section(connection):
+    import_sops(connection)
+    rows = connection.execute("SELECT document, section FROM sop_sections WHERE status = 'current'")
+    current = {tuple(row) for row in rows}
+    for question in read_csv(PROJECT_FOLDER / "tests" / "expected" / "questions.csv"):
+        if question["document"]:
+            for section in question["section"].split(" | "):
+                assert (question["document"], section) in current, question["id"]
+
+
+def test_sop_without_details_or_headings_is_refused():
+    with pytest.raises(ValueError, match="Document ID"):
+        split_sections([Block("heading", "1. Purpose"), Block("text", "Some text")], "new.docx")
+    with pytest.raises(ValueError, match="No numbered headings"):
+        split_sections([Block("text", "Some text")], "new.docx")
+
+
+def test_unclear_replaces_line_is_refused():
+    assert read_replaced_document("MOT-01 version 1.0 (1 April 2024)") == "MOT-01 v1.0"
+    with pytest.raises(ValueError, match="Cannot understand"):
+        read_replaced_document("the old motor SOP")

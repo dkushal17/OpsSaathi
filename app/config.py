@@ -9,4 +9,5 @@ from pathlib import Path
 PROJECT_FOLDER = Path(__file__).resolve().parent.parent
 
 SAMPLE_DATA_FOLDER = PROJECT_FOLDER / "data" / "seed"
+SOP_FOLDER = PROJECT_FOLDER / "data" / "sops"
 DATABASE_FILE = PROJECT_FOLDER / "data" / "opssaathi.db"
