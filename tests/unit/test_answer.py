@@ -10,13 +10,14 @@ from datetime import date, timedelta
 
 import pytest
 
+from app.actions.find_claim import find_claim
 from app.actions.propose import Proposal
 from app.assistant import answer
 from app.assistant.answer import (DONT_KNOW_CLAIMS, DONT_KNOW_OTHER, ONE_CHANGE, WELCOME, WHAT_NEXT,
                                   answer_question)
 from app.assistant.check_answer import describe_older_version, find_problem, mentions_amount, mentions_time, numbers_in
 from app.assistant.llm import AIError
-from app.assistant.tools import IS_IT_ENOUGH, NOT_CLEAR, list_tools
+from app.assistant.tools import IS_IT_ENOUGH, NOT_CLEAR, NUMBER_OF_DAYS, list_tools
 from app.database import connect, prepare_database
 from app.ingest.import_sops import import_sops
 from app.rules.load_rules import load_rules
@@ -508,6 +509,8 @@ def test_two_changes_in_one_message_are_not_prepared(connection, ai):
     ([LOOK_UP], "How are CLM-1005, CLM-1006 and CLM-1007 doing?", "Not covered yet: CLM-1006, CLM-1007."),
     ([("get_claim_status", {"claim_id": "1005"})], "How is CLM-1005 doing?", None),   # the same claim
     ([LOOK_UP, APPROVE], "How is CLM-1005 doing? Approve CLM-1010", None),
+    ([("check_reporting_time", {"claim_id": "CLM-1005"})], "Were CLM-1005 and CLM-1014 in time?", "Not covered yet: CLM-1014."),
+    ([("get_claim_requirements", {"claim_types": ["motor_theft"]})], "Papers for a theft? It is not CLM-1005", None),
 ])
 def test_a_claim_that_the_ai_forgets_is_mentioned(connection, ai, choices, question, left_out):
     ai["choices"] = choices
@@ -546,6 +549,104 @@ def test_claim_ticket_and_policy_numbers_are_names(name):
     assert mentions_amount(f"{name} is a claim of 4 lakh") and mentions_time(f"{name} was 5 days ago")
 
 
+# --- Limits for a claim in our database: staff need not repeat what is saved there ---
+
+def choose_time(**details):
+    return [("check_reporting_time", {"wanted": "in time or late", **details})]
+
+
+@pytest.mark.parametrize("claim_id, start", [
+    ("CLM-1014", "CLM-1014: The health illness claim is late. The event was on 1 October 2026 and it was reported on "
+                 "21 October 2026, 20 days later."),
+    ("CLM-1005", "CLM-1005: The motor own damage claim is in time. The event was on 11 December 2026 and it was reported "
+                 "on 14 December 2026, 3 days later."),  # exactly the limit
+])
+def test_the_type_and_dates_of_a_claim_come_from_the_database(connection, ai, claim_id, start):
+    ai["choices"] = choose_time(claim_id=claim_id, claim_types=["motor_theft", "health_illness"])  # the AI is unsure
+    result = answer_question(connection, f"Was {claim_id} reported in time?")
+    assert result.kind == "answer" and result.text.startswith(start) and "in our database" not in result.text
+
+
+@pytest.mark.parametrize("question, amount, start", [
+    ("Does CLM-1004 need the second report?", None, "CLM-1004: No, it is not needed for a motor own damage claim of ₹5,00,000."),
+    ("Does CLM-1005 need the second report?", None, "CLM-1005: Yes, it is needed for a motor own damage claim of ₹5,00,001."),
+    ("Does CLM-1005 need the second report?", 100_000, "CLM-1005: Yes, it is needed for a motor own damage claim of ₹5,00,001."),
+])
+def test_the_amount_of_a_claim_comes_from_the_database(connection, ai, question, amount, start):
+    """Also if the AI makes an amount up, as in the last line."""
+    claim_id = question.split()[1]
+    ai["choices"] = choose_documents(claim_id=claim_id, amount=amount, document=SECOND_REPORT)
+    result = answer_question(connection, question)
+    assert result.text.startswith(start) and "in our database" not in result.text
+
+
+def test_an_amount_that_staff_write_wins_and_the_saved_one_is_mentioned(connection, ai):
+    ai["choices"] = choose_documents(claim_id="CLM-1004", amount=550_000, document=SECOND_REPORT)
+    text = answer_question(connection, "The bill of CLM-1004 went up to 5.5 lakh. Second report now?").text
+    assert text.startswith("CLM-1004: Yes, it is needed for a motor own damage claim of ₹5,50,000.")
+    assert "Note: in our database, the amount is ₹5,00,000." in text
+
+
+def test_an_amount_that_the_ai_misreads_is_asked_for_even_with_a_claim(connection, ai):
+    ai["choices"] = choose_documents(claim_id="CLM-1004", amount=5_500_000, document=SECOND_REPORT)
+    assert answer_question(connection, "The bill of CLM-1004 went up to 5.5 lakh. Second report now?").kind == "ask"
+
+
+def test_an_amount_from_an_earlier_message_is_not_used_for_a_claim(connection, ai):
+    """It may belong to another claim."""
+    ai["choices"] = choose_documents(claim_id="CLM-1003", amount=600_000, document=SECOND_REPORT)
+    earlier = [("Staff", "Motor claim of 6 lakh. Second report?"), ("Assistant", "Yes, it is needed.")]
+    assert answer_question(connection, "And for CLM-1003?", earlier).text.startswith("CLM-1003: No, it is not needed")
+
+
+def test_a_date_that_staff_write_wins_and_the_saved_ones_are_mentioned(connection, ai):
+    ai["choices"] = choose_time(claim_id="CLM-1005", event_date="2026-12-09")
+    text = answer_question(connection, "The accident of CLM-1005 was on 9 December, not 11. Still in time?").text
+    assert "is late" in text and "5 days later" in text
+    assert "Note: in our database, the event was on 11 December 2026 and it was reported on 14 December 2026." in text
+
+
+def test_the_last_day_to_report_is_worked_out_for_a_claim(connection, ai):
+    ai["choices"] = choose_time(claim_id="CLM-1014", wanted=NUMBER_OF_DAYS)
+    text = answer_question(connection, "By when did the customer of CLM-1014 have to report it?").text
+    assert "15 days" in text and "The last day to report is 16 October 2026." in text
+
+
+def test_what_staff_believe_is_checked_for_the_type_of_the_claim(connection, ai):
+    ai["choices"] = choose_time(claim_id="CLM-1014", belief="customers have 30 days")
+    text = answer_question(connection, "The customer of CLM-1014 says he had 30 days. Right?").text
+    assert text.startswith("CLM-1014: No, the limit is not 30 days. The limit for a health illness claim is 15 days")
+
+
+def test_a_claim_from_an_earlier_message_can_be_used_for_a_limit(connection, ai):
+    ai["choices"] = choose_time(claim_id="CLM-1014")
+    earlier = [("Staff", "How is CLM-1014 doing?"), ("Assistant", "It is rejected.")]
+    assert "20 days later" in answer_question(connection, "Was it reported in time?", earlier).text
+
+
+def test_a_claim_that_does_not_exist_gets_no_limit(connection, ai):
+    ai["choices"] = choose_time(claim_id="CLM-1099")
+    result = answer_question(connection, "Was CLM-1099 reported in time?")
+    assert "There is no claim with the number CLM-1099" in result.text and "days" not in result.text
+
+
+def test_a_claim_that_the_ai_made_up_is_not_used_for_a_limit(connection, ai):
+    ai["choices"] = choose_time(claim_id="CLM-1014")
+    result = answer_question(connection, "Was the claim of Lata Joshi reported in time?")
+    assert result.kind == "ask" and "October" not in result.text
+
+
+@pytest.mark.parametrize("choose", [choose_documents, choose_time])
+def test_a_claim_from_before_the_current_sop_gets_no_limit(connection, ai, monkeypatch, choose):
+    """The old SOP applies to it, and that one has no approved rules."""
+    old = {**find_claim(connection, "CLM-1005"), "event_date": "2026-06-10", "reported_date": "2026-06-12"}
+    monkeypatch.setattr("app.assistant.run_tools.find_claim", lambda *_: old)
+    ai["choices"] = choose(claim_id="CLM-1005")
+    result = answer_question(connection, "What about CLM-1005?")
+    assert result.kind == "dont_know" and "MOT-01 v2.0 started on 1 July 2026" in result.text
+    assert result.proposal.kind == "manager_question"
+
+
 # --- Numbers and older versions ---
 
 @pytest.mark.parametrize("text, number", [
@@ -577,6 +678,7 @@ def test_the_ai_is_offered_only_tools_that_read_or_prepare(connection):
     assert set(tools) == {"search_sops", "get_claim_requirements", "check_reporting_time",
                           "get_claim_status", "propose_ticket", "propose_status_update"}
     assert SECOND_REPORT in tools["get_claim_requirements"]["document"]["enum"]
+    assert [name for name in tools if "claim_id" not in tools[name]] == ["search_sops"]
 
 
 def test_the_ai_learns_categories_and_statuses_from_the_sop(connection):

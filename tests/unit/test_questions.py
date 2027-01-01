@@ -16,7 +16,7 @@ from docx import Document
 
 from app.config import PROJECT_FOLDER, SAMPLE_DATA_FOLDER
 from app.database import read_csv
-from tests import practice_limits, practice_random
+from tests import practice_actions, practice_limits, practice_random
 from tests.scoring import check_facts, contains
 
 QUESTIONS = read_csv(PROJECT_FOLDER / "tests" / "expected" / "questions.csv")
@@ -51,6 +51,8 @@ def test_no_locked_question_is_used_for_practice():
     for module in (practice_limits, practice_random):
         lists = [value for value in vars(module).values() if isinstance(value, list)]  # also lists added later
         practice += [row[0] for questions in lists for row in questions]
+    cases = [case for group in practice_actions.CASES.values() for case in group]
+    practice += [message for case in cases for message in (case.message, *case.earlier)]
     assert len(practice) > 150
     assert {q["question"].lower() for q in QUESTIONS} & {question.lower() for question in practice} == set()
 

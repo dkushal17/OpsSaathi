@@ -1,6 +1,6 @@
 """Checks a ticket or status change that staff ask for, and writes the preview. It saves nothing.
 
-Used by: app/assistant/tools.py and answer.py; app/terminal.py; app/actions/confirm.py.
+Used by: app/assistant/run_tools.py, tools.py and answer.py; app/terminal.py; app/actions/confirm.py.
 Edit here: what is checked before staff can confirm, the ticket categories, or the text of a preview.
 Which status can follow which is in status_rules.py. Everything that saves is in confirm.py.
 """

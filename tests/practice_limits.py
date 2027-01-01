@@ -14,10 +14,9 @@ These questions are for practice. The 41 questions in tests/expected/ are never 
 """
 import sys
 import time
-from contextlib import closing
 
 from app.assistant import answer
-from app.database import connect
+from tests.run_questions import open_fresh_copy
 
 # Each question, and words that must be in the answer.
 WORDINGS = [
@@ -105,7 +104,7 @@ def main() -> None:
     written = []  # fills up whenever the AI is asked to write an answer
     write_json, choose_tools = answer.write_json, answer.choose_tools
     answer.write_json = lambda *details: written.append(1) or write_json(*details)
-    with closing(connect()) as connection:
+    with open_fresh_copy() as connection:
         def check(question: str, expected: str, ai_writes: bool | None, forbidden: str = "") -> bool:
             for _ in range(3):
                 written.clear()

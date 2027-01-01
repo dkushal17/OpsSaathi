@@ -13,8 +13,8 @@ from app.actions.propose import ActionAnswer, Proposal, propose_question
 from app.assistant.check_answer import describe_older_version, find_problem
 from app.assistant.llm import AIError, choose_tools, write_json
 from app.assistant.prompts import ANSWER_FIELDS, CHOOSE_TOOL, WRITE_ANSWER
-from app.assistant.tools import (CHANGE_TOOLS, CLAIM_TOOLS, find_left_out_claims, find_limits, list_tools,
-                                 run_claim_tool, run_limit_tool)
+from app.assistant.run_tools import find_left_out_claims, find_limits, run_claim_tool, run_limit_tool
+from app.assistant.tools import CHANGE_TOOLS, CLAIM_TOOLS, list_tools
 from app.rules.apply_rules import ASK_MANAGER, RuleAnswer
 from app.search.search import search
 
@@ -71,7 +71,7 @@ def run_choices(connection: sqlite3.Connection, choices: list[tuple[str, dict]],
         if name in CLAIM_TOOLS:
             part = from_claim(run_claim_tool(connection, name, details, question, staff_text))
         else:
-            part = from_rules(run_limit_tool(connection, name, details, staff_text))
+            part = from_rules(run_limit_tool(connection, name, details, question, staff_text))
         if part.kind == "ask":
             return join_parts(connection, [part])
         parts.append(part)

@@ -1,6 +1,6 @@
 """Checks an answer written by the AI before staff see it, and adds what an older SOP said.
 
-Used by: app/assistant/answer.py. tools.py uses the functions about numbers.
+Used by: app/assistant/answer.py. run_tools.py uses the functions about numbers.
 Edit here: to make the checks stricter, or to change the note about older versions.
 """
 import re

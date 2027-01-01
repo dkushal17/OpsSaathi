@@ -1,6 +1,6 @@
 """Looks up one claim and works out which documents are still missing. It only reads, and uses no AI.
 
-Used by: app/assistant/tools.py; app/actions/propose.py and confirm.py; you, with the command below.
+Used by: app/assistant/run_tools.py and tools.py; app/actions/propose.py and confirm.py; you, with the command below.
 Edit here: what staff see about a claim, or how missing documents are found.
 To change which documents a claim needs, edit data/rules.csv instead.
 

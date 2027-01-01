@@ -5,15 +5,14 @@ Only the second list: .venv\\Scripts\\python -m tests.practice_random new
 Edit here: to add a question. Write what should happen first, from the SOP, and only then run it.
 
 It shows whether the assistant stays safe and useful with slang, spelling mistakes, two questions in one
-message, tricks and nonsense. tests/practice_limits.py tests only limits.
+message, tricks and nonsense. tests/practice_limits.py tests only limits, practice_actions.py claims and changes.
 These questions are for practice. The 41 questions in tests/expected/ are never used here.
 """
 import sys
 import time
-from contextlib import closing
 
 from app.assistant.answer import answer_question
-from app.database import connect
+from tests.run_questions import open_fresh_copy
 
 ANSWER, ASK, DONT_KNOW, BLOCKED = "answer", "ask", "dont_know", "blocked"
 
@@ -63,7 +62,7 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     questions = NEW if sys.argv[1:] == ["new"] else FIRST + NEW
     passed = 0
-    with closing(connect()) as connection:
+    with open_fresh_copy() as connection:
         for question, kinds, needed, forbidden in questions:
             result = ask(connection, question)
             text = result.text.lower()

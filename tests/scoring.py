@@ -11,7 +11,8 @@ import re
 from app.assistant.answer import Answer
 
 # What the question file calls each behaviour, and the kind of Answer it means.
-KINDS = {"answer": "answer", "ask_follow_up": "ask", "refuse": "dont_know"}
+KINDS = {"answer": "answer", "ask_follow_up": "ask", "refuse": "dont_know",
+         "look_up": "answer", "propose": "propose", "blocked": "blocked"}
 
 
 def score(question: dict, answer: Answer) -> dict[str, str]:
