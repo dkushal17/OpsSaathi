@@ -29,12 +29,16 @@ EXAMPLES = [
 ]
 TYPED_YES = {"yes", "y", "confirm", "ok", "okay", "save", "save it"}
 USE_THE_BUTTON = "Please use the Confirm or Cancel button on the card above. Typing here saves nothing."
-AUDIT_LOG = "SELECT at, staff_name, role, what, claim_id, before, after, outcome, reason FROM audit_log ORDER BY log_id DESC"
+AUDIT_LOG = ("SELECT at AS Time, staff_name AS User, role AS Role, what AS Action, claim_id AS Claim, before AS Before, "
+             "after AS After, outcome AS Outcome, reason AS Reason FROM audit_log ORDER BY log_id DESC")
 LIMIT_REACHED = "You have reached the question limit of this demo session. Reload the page to start again."
 TABLES = {
-    "Claims": "SELECT claim_id, customer_name, claim_type, amount, status FROM claims ORDER BY claim_id",
-    "Tickets": "SELECT ticket_id, claim_id, category, description, status, created_by FROM tickets ORDER BY ticket_id",
-    "Questions for the manager": "SELECT question, asked_by, asked_date FROM manager_questions ORDER BY question_id",
+    "Claims": ("SELECT claim_id AS Claim, status AS Status, customer_name AS Customer, "
+               "REPLACE(claim_type, '_', ' ') AS Type, amount AS 'Amount (₹)' FROM claims ORDER BY claim_id"),
+    "Tickets": ("SELECT ticket_id AS Ticket, claim_id AS Claim, category AS Category, status AS Status, "
+                "description AS Description, created_by AS 'Created by' FROM tickets ORDER BY ticket_id"),
+    "Questions for the manager": ("SELECT question AS Question, asked_by AS 'Asked by', asked_date AS Date "
+                                  "FROM manager_questions ORDER BY question_id"),
 }
 
 
@@ -76,8 +80,9 @@ def read_question(messages: list[dict]) -> str | None:
     clicked = None
     if not messages:
         st.write("Ask about an SOP or a claim, or try one of these:")
-        for example in EXAMPLES:
-            if st.button(example):
+        columns = st.columns(2)
+        for number, example in enumerate(EXAMPLES):
+            if columns[number % 2].button(example, width="stretch"):
                 clicked = example
     if asked >= QUESTIONS_PER_SESSION:
         st.info(LIMIT_REACHED)
@@ -136,9 +141,9 @@ def show_card(number: int, message: dict) -> None:
     with st.container(border=True):
         st.markdown("**Please check before you confirm. Nothing is saved yet.**")
         st.text(message["preview"])
-        left, right = st.columns(2)
-        left.button("Confirm", key=f"confirm_{number}", type="primary", on_click=decide, args=(message, True))
-        right.button("Cancel", key=f"cancel_{number}", on_click=decide, args=(message, False))
+        left, right, _ = st.columns([1, 1, 3])  # the empty third column keeps the buttons side by side
+        left.button("Confirm", key=f"confirm_{number}", type="primary", width="stretch", on_click=decide, args=(message, True))
+        right.button("Cancel", key=f"cancel_{number}", width="stretch", on_click=decide, args=(message, False))
 
 
 def decide(message: dict, is_yes: bool) -> None:

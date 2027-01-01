@@ -5,6 +5,12 @@ gatherUsageStats = false   # send nothing about the use of the app to Streamlit
 [server]
 showEmailPrompt = false    # otherwise the first start waits for an email address
 
+[theme]
+primaryColor = "#1E7B45"              # Confirm is green, because red looks like a warning
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F6FB"
+textColor = "#1B2733"
+
 [client]
 toolbarMode = "minimal"    # hide the developer menu
 showErrorDetails = "none"  # visitors see a plain message, the details are in the terminal
