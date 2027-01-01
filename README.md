@@ -24,7 +24,7 @@ The first run installs the libraries (about 2 minutes on my laptop), creates `.e
 
 **Try these:**
 1. "What is missing on CLM-1005?", then the same for CLM-1004. The two claims are ₹1 apart.
-2. "Please approve CLM-1010". Check the card, confirm, and open *Claims* on the left.
+2. "Please approve CLM-1010". Check the card, confirm, and find the claim under *Claims* on the left.
 3. "Can we pay a claim in cash?" The SOPs don't say, so it doesn't guess.
 4. Choose `executive_1` on the left and ask to approve CLM-1003. Only a manager may do that.
 

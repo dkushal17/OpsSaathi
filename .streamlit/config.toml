@@ -8,8 +8,22 @@ showEmailPrompt = false    # otherwise the first start waits for an email addres
 [theme]
 primaryColor = "#1E7B45"              # Confirm is green, because red looks like a warning
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F2F6FB"
-textColor = "#1B2733"
+secondaryBackgroundColor = "#F2F6FA"
+textColor = "#14213D"
+borderColor = "#D5DEE8"
+showSidebarBorder = true
+baseRadius = "0.4rem"                 # how round the corners are
+headingFontSizes = ["1.75rem", "1.5rem", "1.2rem"]   # title, header, subheader
+paddingTop = "3rem"                   # empty space above the title
+# Behind the status labels. Which status gets which colour: STATUS_COLORS in app/ui/chat.py
+grayBackgroundColor = "#E4EAF0"
+orangeBackgroundColor = "#FDE7C3"
+blueBackgroundColor = "#D6E6F9"
+greenBackgroundColor = "#D3EEDC"
+redBackgroundColor = "#FADAD7"
+
+[theme.sidebar]
+paddingTop = "0.5rem"
 
 [client]
 toolbarMode = "minimal"    # hide the developer menu

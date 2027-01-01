@@ -1,7 +1,8 @@
 """The chat screen: shows answers with their sources, and a card to confirm or cancel a change.
 
 Used by: streamlit_app.py.
-Edit here: the text on the screen, the buttons, the example questions, or what the sidebar shows.
+Edit here: the text on the screen, the buttons, the example questions, the status colours, or what the sidebar
+shows. The main colours, borders and sizes are in .streamlit/config.toml.
 
 Streamlit runs main() again after every click. So the chat is kept in st.session_state, and changes wait
 in the database. This file decides nothing: answer.py answers, and only confirm.py saves.
@@ -31,6 +32,9 @@ TYPED_YES = {"yes", "y", "confirm", "ok", "okay", "save", "save it"}
 USE_THE_BUTTON = "Please use the Confirm or Cancel button on the card above. Typing here saves nothing."
 AUDIT_LOG = ("SELECT at AS Time, staff_name AS User, role AS Role, what AS Action, claim_id AS Claim, before AS Before, "
              "after AS After, outcome AS Outcome, reason AS Reason FROM audit_log ORDER BY log_id DESC")
+STATUS_COLORS = {"Registered": "gray", "Documents Pending": "orange", "Under Review": "blue", "Approved": "green",
+                 "Settled": "green", "Rejected": "red", "Closed": "gray", "Open": "orange"}  # Open is for tickets
+CARD_LABELS = {"Claim", "Category", "Description", "New status", "Note"}
 LIMIT_REACHED = "You have reached the question limit of this demo session. Reload the page to start again."
 TABLES = {
     "Claims": ("SELECT claim_id AS Claim, status AS Status, customer_name AS Customer, "
@@ -46,6 +50,7 @@ def main() -> None:
     st.set_page_config(page_title="OpsSaathi", page_icon="📋")
     st.title("OpsSaathi")
     st.caption("Answers from the claims SOPs, with sources. Every change needs your confirmation.")
+    st.divider()
     try:
         prepare()
     except ValueError as problem:  # an approved rule no longer matches its SOP
@@ -58,8 +63,7 @@ def main() -> None:
             show_message(number, message)
         question = read_question(messages)
         if question:
-            with st.chat_message("user"):
-                st.text(question)
+            show_question(question)
             with st.spinner("Checking the SOPs and claims..."):
                 messages += reply(connection, question, messages)
             st.rerun()  # so that the new card and the sidebar are drawn from what is saved
@@ -122,25 +126,40 @@ def current_user() -> str:
     return st.session_state.get("user", STAFF_NAME)
 
 
+def show_question(text: str) -> None:
+    """On the right, so that questions and answers are easy to tell apart."""
+    with st.container(horizontal_alignment="right"):
+        with st.chat_message("user", avatar=":material/person:", width="content"):
+            st.text(text)  # exactly as typed, without formatting
+
+
 def show_message(number: int, message: dict) -> None:
-    with st.chat_message("user" if message["who"] == "Staff" else "assistant"):
-        if message["who"] == "Staff":
-            st.text(message["text"])  # exactly as typed, without formatting
-        elif message.get("is_error"):
-            st.error(message["text"])
-        else:
-            st.markdown(message["text"].replace("\n", "  \n"))  # two spaces keep the line break
+    if message["who"] == "Staff":
+        show_question(message["text"])
+        return
+    if message.get("is_error"):
+        st.error(message["text"])
+    else:
+        st.markdown(message["text"].replace("\n", "  \n"))  # two spaces keep the line break
+    with st.container(horizontal=True, gap="small"):
         for source in message.get("sources", []):
-            st.caption(f"📄 {source['document']}, {source['section']}")
-        if message.get("state") == "waiting":
-            show_card(number, message)
+            st.badge(f"{source['document']}, {source['section']}", color="gray")
+    if message.get("state") == "waiting":
+        show_card(number, message)
 
 
 def show_card(number: int, message: dict) -> None:
     """The preview and the two buttons. The AI has finished by now, so it can't click them."""
-    with st.container(border=True):
+    with st.container(border=True, gap="xsmall"):
         st.markdown("**Please check before you confirm. Nothing is saved yet.**")
-        st.text(message["preview"])
+        for line in message["preview"].splitlines():
+            label, _, value = line.partition(": ")
+            if label in CARD_LABELS:
+                left, right = st.columns([1, 4], vertical_alignment="center")
+                left.caption(label)
+                right.text(value)
+            else:
+                st.text(line)  # the heading, or a question for the manager
         left, right, _ = st.columns([1, 1, 3])  # the empty third column keeps the buttons side by side
         left.button("Confirm", key=f"confirm_{number}", type="primary", width="stretch", on_click=decide, args=(message, True))
         right.button("Cancel", key=f"cancel_{number}", width="stretch", on_click=decide, args=(message, False))
@@ -159,11 +178,12 @@ def decide(message: dict, is_yes: bool) -> None:
 def show_sidebar(connection: sqlite3.Connection) -> None:
     """Who you are, and what is in the database, so that a confirmed change can be seen."""
     with st.sidebar:
+        st.subheader(":green[:material/assignment:] OpsSaathi")
         st.selectbox("Demo user (not a real login)", USERS, index=list(USERS).index(STAFF_NAME), key="user",
                      on_change=clear_chat)
         st.caption("All names, claims and SOPs are invented. Don't type real customer data.")
         for title, query in TABLES.items():
-            with st.expander(title):
+            with st.expander(title, expanded=title == "Claims"):
                 show_table(connection, query)
         if may(current_user(), "see_log"):
             with st.expander("Audit log"):
@@ -172,14 +192,20 @@ def show_sidebar(connection: sqlite3.Connection) -> None:
         if not is_on:
             st.warning(SWITCHED_OFF)
         if may(current_user(), "switch_actions"):
-            st.button("Switch all changes off" if is_on else "Switch changes on again", on_click=switch, args=(not is_on,))
-        with st.popover("Reset demo data"):
+            st.button("Switch all changes off" if is_on else "Switch changes on again", on_click=switch, args=(not is_on,),
+                      width="stretch")
+        with st.popover("Reset demo data", width="stretch"):
             st.write("Brings back the sample claims and tickets, for everyone who uses this demo now.")
             st.button("Yes, reset", on_click=reset)
 
 
 def show_table(connection: sqlite3.Connection, query: str) -> None:
-    st.dataframe([dict(row) for row in connection.execute(query)], hide_index=True)
+    rows = [dict(row) for row in connection.execute(query)]
+    for row in rows:
+        if "Status" in row:
+            row["Status"] = [row["Status"]]  # Streamlit draws coloured labels only for a list
+    labels = st.column_config.MultiselectColumn(options=list(STATUS_COLORS), color=list(STATUS_COLORS.values()))
+    st.dataframe(rows, hide_index=True, column_config={"Status": labels}, height=215 if len(rows) > 5 else "auto")
 
 
 def switch(is_on: bool) -> None:

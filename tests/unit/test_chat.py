@@ -11,6 +11,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from app.actions.propose import Proposal
+from app.actions.status_rules import ALLOWED_CHANGES
 from app.assistant.answer import Answer
 from app.config import PROJECT_FOLDER
 from app.database import connect, prepare_database, reset_sample_data
@@ -94,8 +95,28 @@ def test_an_example_can_be_clicked_and_then_disappears(screen, ai):
 def test_nothing_is_saved_before_confirm(screen, ai, file):
     ai["answers"] = [APPROVE]
     ask(screen, "Please approve CLM-1010")
-    assert "Meena Iyer" in words(screen) and "New status: Approved" in words(screen)
+    values = [item.value for item in screen.text]
+    assert "Meena Iyer" in words(screen) and "New status" in words(screen) and "Approved" in values
     assert status(file) == "Under Review"
+
+
+def test_the_card_shows_every_line_of_the_preview(screen, ai):
+    """The card splits the lines into a label and a value. Nothing may get lost on the way."""
+    ai["answers"] = [APPROVE]
+    ask(screen, "Please approve CLM-1010")
+    for line in screen.session_state.messages[-1]["preview"].splitlines():
+        label, _, value = line.partition(": ")
+        assert label in words(screen) and value in words(screen)
+
+
+def test_a_question_for_the_manager_is_shown_whole(screen, ai):
+    ai["answers"] = [Answer("dont_know", "I don't know.", proposal=Proposal("manager_question", description="Cash: is it ok?"))]
+    ask(screen, "Cash: is it ok?")
+    assert [item.value for item in screen.text].count("Cash: is it ok?") == 2  # the question, and the card
+
+
+def test_every_status_has_a_colour():
+    assert set(ALLOWED_CHANGES) <= set(chat.STATUS_COLORS)
 
 
 def test_confirm_makes_the_change_once(screen, ai, file):
