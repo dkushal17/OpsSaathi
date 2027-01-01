@@ -1,7 +1,7 @@
 """All settings in one place.
 
 Used by: every other file in app/.
-Edit here: file locations, AI model names and time limits.
+Edit here: file locations, AI model names, time limits and search settings.
 Never put API keys here. They belong in .env.
 """
 from pathlib import Path
@@ -19,3 +19,6 @@ EMBEDDING_SIZE = 768                     # numbers per text; Google suggests 768
 AI_TIMEOUT_SECONDS = 15                  # for each try
 AI_TRIES = 3                             # the first try, plus two more after a temporary error
 AI_RETRY_DELAY_SECONDS = 1               # the wait before the second try; it doubles after that
+
+SEARCH_RESULTS = 5       # how many SOP sections the AI gets to read
+RELEVANCE_LIMIT = 0.60   # below this similarity, nothing useful was found (chosen with tests/practice_search.py)

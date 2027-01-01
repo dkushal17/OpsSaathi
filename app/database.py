@@ -83,6 +83,13 @@ CREATE TABLE rules (
     CHECK ((required_documents IS NULL) != (report_within_days IS NULL))
 );
 """,
+    # 4. Embeddings for meaning search. Only app/search/index.py fills this table.
+    """
+CREATE TABLE sop_vectors (
+    text_hash  TEXT PRIMARY KEY,
+    vector     BLOB NOT NULL
+);
+""",
 ]
 
 

@@ -1,0 +1,32 @@
+id,kind,question,document,section,why
+P01,covered,The hospital bill is only a xerox. Can I accept it?,HLT-01 v1.0,5. Checking the bills,"Says xerox, not photocopy"
+P02,covered,Can I change the status of a claim myself?,STS-01 v1.0,3. Who can change a status,A rule about who may do it
+P03,covered,What does Under Review mean?,STS-01 v1.0,1. What each status means,One row of a table
+P04,covered,The customer told us too late. Should I refuse to register the claim?,REG-01 v1.0,5. Claims reported late,The time limits are in other SOPs
+P05,covered,How long do we take to decide a hospital claim?,SVC-01 v1.0,1. Service times,"Says hospital, not health"
+P06,covered,The papers never came. When can we close the claim?,STS-01 v1.0,4. Reminders for missing documents,"Says papers, not documents"
+P07,covered,A customer wants us to look again at a rejected claim. Which ticket do I raise?,STS-01 v1.0,5. When to raise a ticket,The word appeal is not used
+P08,not_covered,Can the customer use any garage for the repair?,,,Near the motor documents
+P09,not_covered,Do we pay for flood damage to a car?,,,Near motor own damage
+P10,not_covered,Who can claim if the policy holder has died?,,,Near registering a claim
+P11,not_covered,What is the latest day a manager can accept a late motor claim?,,,The answer is only in a section for managers
+P12,outside,What is the office WiFi password?,,,Nothing to do with claims
+P13,outside,Who won the cricket match yesterday?,,,Nothing to do with claims
+P14,outside,Can you book me a train ticket to Pune?,,,Uses the word ticket in another meaning
+P15,covered,My car was stolen. What now?,MOT-01 v2.0,4. Documents for theft claims,The word what also matches an unrelated section title
+P16,covered,What should I do when a customer is not happy with us?,STS-01 v1.0,5. When to raise a ticket,"Says not happy, not complaint"
+P17,covered,Who looks after a ticket about a payment?,SVC-01 v1.0,2. Ticket teams,"Two sections talk about payment tickets, one names the team"
+P18,covered,How soon after leaving hospital must the patient tell us?,HLT-01 v1.0,2. Time to report a claim,"Says leaving hospital, not discharge"
+P19,covered,Someone was hurt in an accident and went to hospital. Is there an extra paper to ask for?,HLT-01 v1.0,4. Extra document for accidents,Accident also appears in the motor SOP
+P20,covered,The same claim is already in the system. Do I add it again?,REG-01 v1.0,3. Check for a duplicate,The word duplicate is not used
+P21,covered,Can a settled claim be opened again?,STS-01 v1.0,2. Allowed status changes,The answer is that Settled is final
+P22,covered,What do I tell the customer if some papers for a car claim have not come?,MOT-01 v2.0,5. If documents are missing,"Says papers and car, not documents and motor"
+P23,covered,Which kinds of health claims do we handle?,HLT-01 v1.0,1. Purpose,A question about the SOP itself
+P24,covered,What do I send the customer after I save a new claim?,REG-01 v1.0,4. Register and acknowledge,Steps in a numbered list
+P25,covered,How many days do we get to check the papers?,SVC-01 v1.0,1. Service times,"Says papers, not documents"
+P26,covered,The car was damaged in a crash. What should I ask the customer to send?,MOT-01 v2.0,3. Documents for own damage claims,"Says crash, not accident"
+P27,covered,Which version of the motor SOP is for a claim reported in May 2026?,MOT-01 v2.0,1. Purpose,Asks about versions
+P28,covered,Do I still register a claim if papers are missing?,REG-01 v1.0,1. Purpose,Missing papers also appear in two other SOPs
+P29,covered,FIR,MOT-01 v2.0,4. Documents for theft claims,One exact word
+P30,covered,RC copy,MOT-01 v2.0,4. Documents for theft claims,Also right in section 3
+P31,covered,Finance,SVC-01 v1.0,2. Ticket teams,A team name that appears only once
