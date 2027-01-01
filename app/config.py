@@ -1,7 +1,7 @@
 """All settings in one place.
 
 Used by: every other file in app/.
-Edit here: file locations now; model names, limits and expiry times in later stages.
+Edit here: file locations, AI model names and time limits.
 Never put API keys here. They belong in .env.
 """
 from pathlib import Path
@@ -12,3 +12,10 @@ SAMPLE_DATA_FOLDER = PROJECT_FOLDER / "data" / "seed"
 SOP_FOLDER = PROJECT_FOLDER / "data" / "sops"
 RULES_FILE = PROJECT_FOLDER / "data" / "rules.csv"
 DATABASE_FILE = PROJECT_FOLDER / "data" / "opssaathi.db"
+
+AI_MODEL = "gemini-3.5-flash-lite"       # reads questions and writes answers
+EMBEDDING_MODEL = "gemini-embedding-2"   # turns text into numbers for meaning search
+EMBEDDING_SIZE = 768                     # numbers per text; Google suggests 768, 1536 or 3072
+AI_TIMEOUT_SECONDS = 15                  # for each try
+AI_TRIES = 3                             # the first try, plus two more after a temporary error
+AI_RETRY_DELAY_SECONDS = 1               # the wait before the second try; it doubles after that
