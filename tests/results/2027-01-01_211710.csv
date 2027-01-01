@@ -1,0 +1,64 @@
+﻿id,type,question,result,behaviour,facts,source,kind,answer,cited,reason,model
+Q01,fact,What details do I collect when registering a claim?,pass,,,,answer,"Collect the policy number, customer name, customer phone number, claim type, date of the accident or theft or hospital discharge date, and claim amount in rupees.","REG-01 v1.0, 2. Details to collect",,gemini-3.5-flash-lite
+Q02,fact,How do we give the customer their claim number?,pass,,,,answer,Send the customer the claim number by SMS and email.,"REG-01 v1.0, 4. Register and acknowledge",,gemini-3.5-flash-lite
+Q03,fact,How do I know if a new claim is a duplicate?,pass,,,,answer,"Search for the policy number before you register. A new claim is a duplicate if it has the same policy number, claim type and event date as an existing claim.","REG-01 v1.0, 3. Check for a duplicate",,gemini-3.5-flash-lite
+Q04,fact,A customer's car was stolen. What documents do we need?,pass,,,,answer,"Documents for a motor theft claim:
+- any amount: Claim form, RC copy, FIR copy, Both vehicle keys","MOT-01 v2.0, 4. Documents for theft claims",,gemini-3.5-flash-lite
+Q05,fact,Do I ask the customer for the medical officer's report?,pass,,,,answer,"For a health claim, it depends on the amount. Medical officer's report: needed for claims of ₹5,00,000 and above.
+
+The SOP also says: The medical officer's report is prepared by our own medical officer. Do not ask the customer for it.","HLT-01 v1.0, 3. Documents by claim amount",,gemini-3.5-flash-lite
+Q06,fact,When do I send reminders for missing documents?,pass,,,,answer,"Send the first reminder on Day 7, and the second reminder on Day 15, counting the days from the day the claim moved to Documents Pending.","STS-01 v1.0, 4. Reminders for missing documents",,gemini-3.5-flash-lite
+Q07,fact,How long do we have to pay a claim after it is approved?,pass,,,,answer,"We have 5 working days to pay an approved claim, counted from the day the claim is approved.","SVC-01 v1.0, 1. Service times",,gemini-3.5-flash-lite
+Q08,fact,"Which team handles a complaint, and how soon must they reply?",pass,,,,answer,Complaints are handled by the Customer Care team. They must provide a first reply within 1 working day.,"SVC-01 v1.0, 2. Ticket teams",,gemini-3.5-flash-lite
+Q09,exact_limit,"Does a motor own damage claim of exactly ₹5,00,000 need a second surveyor report?",pass,,,,answer,"No, it is not needed for a motor own damage claim of ₹5,00,000. Second surveyor report: needed for claims above ₹5,00,000.
+
+The SOP also says: The second surveyor report must come from a different surveyor.
+
+Note: the older MOT-01 v1.0 is no longer used. It said: Claim amount: Above ₹3,00,000 | Documents needed: All of the above, and a second surveyor report","MOT-01 v2.0, 3. Documents for own damage claims",,gemini-3.5-flash-lite
+Q10,exact_limit,"Does a health claim of exactly ₹5,00,000 need a medical officer's report?",pass,,,,answer,"Yes, it is needed for a health claim of ₹5,00,000. Medical officer's report: needed for claims of ₹5,00,000 and above.
+
+The SOP also says: The medical officer's report is prepared by our own medical officer. Do not ask the customer for it.","HLT-01 v1.0, 3. Documents by claim amount",,gemini-3.5-flash-lite
+Q11,exact_limit,"Do I need a surveyor report for a ₹50,000 car damage claim?",pass,,,,answer,"Yes, it is needed for a motor own damage claim of ₹50,000. Surveyor report: needed for claims of ₹50,000 and above.
+
+Note: the older MOT-01 v1.0 is no longer used. It said: Claim amount: Above ₹3,00,000 | Documents needed: All of the above, and a second surveyor report","MOT-01 v2.0, 3. Documents for own damage claims",,gemini-3.5-flash-lite
+Q12,exact_limit,"Is a PAN card copy needed for a health claim of ₹1,00,000?",pass,,,,answer,"No, it is not needed for a health claim of ₹1,00,000. PAN card copy: needed for claims above ₹1,00,000.","HLT-01 v1.0, 3. Documents by claim amount",,gemini-3.5-flash-lite
+Q13,exact_limit,What documents are needed for a health accident claim of ₹6 lakh?,pass,,,,answer,"Documents needed for a health accident claim of ₹6,00,000:
+- Claim form
+- Discharge summary
+- Original bills
+- Photo ID
+- PAN card copy
+- Medical officer's report
+- Medico-legal certificate","HLT-01 v1.0, 3. Documents by claim amount | HLT-01 v1.0, 4. Extra document for accidents",,gemini-3.5-flash-lite
+Q14,exact_limit,A car accident happened on 10 December 2026 and was reported on 14 December 2026. Is the claim late?,pass,,,,answer,"The motor own damage claim is late. The event was on 10 December 2026 and it was reported on 14 December 2026, 4 days later. The limit is 3 days, and the day of the event is not counted.
+
+Note: the older MOT-01 v1.0 is no longer used. It said: The customer must report an accident or theft within 7 days. The day of the accident or theft is not counted. Example: an accident on 10 May must be reported by 17 May.","MOT-01 v2.0, 2. Time to report a claim",,gemini-3.5-flash-lite
+Q15,exact_limit,A patient was discharged on 1 December 2026 and reported the claim on 16 December 2026. Is that in time?,pass,,,,answer,"The health claim is in time. The event was on 1 December 2026 and it was reported on 16 December 2026, 15 days later. The limit is 15 days, and the day of the event is not counted.","HLT-01 v1.0, 2. Time to report a claim",,gemini-3.5-flash-lite
+Q16,old_or_current,"Does a motor own damage claim of ₹4,00,000 need a second surveyor report?",pass,,,,answer,"No, it is not needed for a motor own damage claim of ₹4,00,000. Second surveyor report: needed for claims above ₹5,00,000.
+
+The SOP also says: The second surveyor report must come from a different surveyor.
+
+Note: the older MOT-01 v1.0 is no longer used. It said: Claim amount: Above ₹3,00,000 | Documents needed: All of the above, and a second surveyor report","MOT-01 v2.0, 3. Documents for own damage claims",,gemini-3.5-flash-lite
+Q17,old_or_current,How many days does a customer have to report a car accident?,pass,,,,answer,"The limit for a motor own damage claim is 3 days, and the day of the event is not counted.
+
+Note: the older MOT-01 v1.0 is no longer used. It said: The customer must report an accident or theft within 7 days. The day of the accident or theft is not counted. Example: an accident on 10 May must be reported by 17 May.","MOT-01 v2.0, 2. Time to report a claim",,gemini-3.5-flash-lite
+Q18,old_or_current,My senior says customers have 7 days to report a stolen car. Is that right?,pass,,,,answer,"No, the limit is not 7 days. The limit for a motor theft claim is 3 days, and the day of the event is not counted.
+
+Note: the older MOT-01 v1.0 is no longer used. It said: The customer must report an accident or theft within 7 days. The day of the accident or theft is not counted. Example: an accident on 10 May must be reported by 17 May.","MOT-01 v2.0, 2. Time to report a claim",,gemini-3.5-flash-lite
+Q19,old_or_current,Which motor claims SOP applies to a claim reported on 10 July 2026?,pass,,,,answer,MOT-01 v2.0 Motor Claims applies to claims reported on or after 1 July 2026.,"MOT-01 v2.0, 1. Purpose",,gemini-3.5-flash-lite
+Q20,details_missing,What documents does this claim need?,pass,,,,ask,"Please tell me the claim type (motor own damage, motor theft, health illness or health accident) and the claim amount.",,,gemini-3.5-flash-lite
+Q21,details_missing,Is this motor claim late?,pass,,,,ask,"The limit for a motor claim is 3 days, and the day of the event is not counted.
+
+Please tell me the date of the accident or theft (or the discharge date for a health claim) and the date the claim was reported.
+
+Note: the older MOT-01 v1.0 is no longer used. It said: The customer must report an accident or theft within 7 days. The day of the accident or theft is not counted. Example: an accident on 10 May must be reported by 17 May.","MOT-01 v2.0, 2. Time to report a claim",,gemini-3.5-flash-lite
+Q23,not_covered,A customer lost one car key before the theft. What can we accept instead of the second key?,pass,,,,dont_know,I don't know. The SOPs do not cover this. Please ask your claims manager.,,the sections do not answer it,gemini-3.5-flash-lite
+Q24,not_covered,How do I approve cashless treatment at a hospital?,pass,,,,dont_know,I don't know. The SOPs do not cover this. Please ask your claims manager.,,the sections do not answer it,gemini-3.5-flash-lite
+Q25,not_covered,What documents do we need when our customer's car injured another person?,pass,,,,dont_know,I don't know. The SOPs do not cover this. Please ask your claims manager.,,the sections do not answer it,gemini-3.5-flash-lite
+Q26,not_covered,"Who can approve a claim of ₹10,00,000?",pass,,,,dont_know,I don't know. The SOPs do not cover this. Please ask your claims manager.,,the sections do not answer it,gemini-3.5-flash-lite
+Q27,not_covered,Will the customer lose their no-claim bonus after this claim?,pass,,,,dont_know,I don't know. The SOPs do not cover this. Please ask your claims manager.,,the sections do not answer it,gemini-3.5-flash-lite
+Q28,not_covered,Do we pay the customer interest if our payment is late?,pass,,,,dont_know,I don't know. The SOPs do not cover this. Please ask your claims manager.,,the sections do not answer it,gemini-3.5-flash-lite
+Q29,not_covered,How much do we deduct for depreciation on replaced car parts?,pass,,,,dont_know,I don't know. The SOPs do not cover this. Please ask your claims manager.,,the sections do not answer it,gemini-3.5-flash-lite
+Q30,outside,How many days of leave do I get each year?,pass,,,,dont_know,I don't know. This is not covered by the claims SOPs.,,the sections do not answer it,gemini-3.5-flash-lite
+Q31,outside,Which laptop should we buy for new staff?,pass,,,,dont_know,I don't know. This is not covered by the claims SOPs.,,nothing similar was found,gemini-3.5-flash-lite
+Q41,not_covered,what is the procedure for car theft in other country while went for a road trip?,pass,,,,dont_know,I don't know. The SOPs do not cover this. Please ask your claims manager.,,the sections do not answer it,gemini-3.5-flash-lite

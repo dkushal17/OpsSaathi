@@ -11,7 +11,7 @@ import pytest
 
 from app.database import connect, prepare_database
 from app.ingest.import_sops import import_sops
-from app.rules.apply_rules import check_documents, check_reporting_time, rupees
+from app.rules.apply_rules import check_believed_limit, check_documents, check_reporting_time, rupees
 from app.rules.load_rules import load_rules
 
 MOTOR, THEFT = ["motor_own_damage"], ["motor_theft"]
@@ -102,8 +102,76 @@ def test_reporting_time(connection, claim_types, event, reported, expected):
     assert result.sources[0]["section"] == "2. Time to report a claim"
 
 
+@pytest.mark.parametrize("claim_types, amount, document, note", [
+    (HEALTH, None, "Medical officer's report", "prepared by our own medical officer. Do not ask the customer for it."),
+    (HEALTH, 400_000, "Medical officer's report", "Do not ask the customer for it."),
+    (MOTOR, 500_001, "Second surveyor report", "must come from a different surveyor."),  # CLM-1005
+])
+def test_the_sops_own_sentence_about_a_document_is_added_once(connection, claim_types, amount, document, note):
+    text = check_documents(connection, claim_types, amount, document).text
+    assert "The SOP also says: " in text and text.count(note) == 1
+
+
+@pytest.mark.parametrize("claim_types, document", [
+    (MOTOR, "Surveyor report"),      # that sentence is about the second one
+    (MOTOR, "Repair estimate"),      # only in the table
+    (THEFT, "FIR copy"),             # only in a list
+])
+def test_sentences_about_other_documents_are_not_added(connection, claim_types, document):
+    assert "The SOP also says" not in check_documents(connection, claim_types, 600_000, document).text
+
+
 def test_one_day_is_not_written_as_1_days(connection):
     assert "1 day later" in check_reporting_time(connection, MOTOR, date(2026, 12, 10), date(2026, 12, 11)).text
+
+
+@pytest.mark.parametrize("claim_types, event, reported, shown", [
+    (MOTOR, date(2026, 12, 10), date(2026, 12, 14), True),    # late
+    (HEALTH, date(2026, 12, 1), date(2026, 12, 17), True),
+    (MOTOR, date(2026, 12, 10), date(2026, 12, 13), False),   # in time, so there is nothing to do
+    (MOTOR, None, None, True),                                # it may be late
+])
+def test_staff_are_told_what_to_do_with_a_late_claim(connection, claim_types, event, reported, shown):
+    result = check_reporting_time(connection, claim_types, event, reported)
+    assert ("Never refuse to register a late claim" in result.text) == shown
+    assert ("5. Claims reported late" in [source["section"] for source in result.sources]) == shown
+
+
+@pytest.mark.parametrize("days, shown", [(10, True), (4, True), (3, False), (2, False)])
+def test_days_above_the_limit_also_bring_up_the_late_claim_steps(connection, days, shown):
+    # The AI can read "it came in after 10 days" as "is the limit 10 days?"
+    assert ("Never refuse to register" in check_believed_limit(connection, THEFT, days).text) == shown
+
+
+@pytest.mark.parametrize("claim_types, event, last_day", [
+    (ILLNESS, date(2026, 11, 3), "18 November 2026"),
+    (HEALTH, date(2026, 8, 1), "16 August 2026"),     # the example in HLT-01
+    (MOTOR, date(2026, 7, 10), "13 July 2026"),       # the example in MOT-01
+    (THEFT, date(2026, 12, 30), "2 January 2027"),    # across a new year
+])
+def test_the_last_day_to_report_is_worked_out(connection, claim_types, event, last_day):
+    result = check_reporting_time(connection, claim_types, event)
+    assert result.kind == "ask" and result.text.count(f"The last day to report is {last_day}.") == 1
+
+
+def test_no_last_day_if_the_older_sop_may_apply(connection):
+    # MOT-01 v2.0 started on 1 July 2026. Until then the limit was 7 days, so 28 June would be wrong.
+    assert "last day" not in check_reporting_time(connection, MOTOR, date(2026, 6, 25)).text
+    assert "last day" not in check_reporting_time(connection, MOTOR).text  # no date, no last day
+
+
+@pytest.mark.parametrize("claim_types, amount, document, first_line", [
+    (MOTOR, 50_000, "Surveyor report", "Surveyor report: needed for claims of ₹50,000 and above."),
+    (THEFT, None, "FIR copy", "FIR copy: needed for any amount."),
+])
+def test_the_whole_list_starts_with_the_document_staff_named(connection, claim_types, amount, document, first_line):
+    text = check_documents(connection, claim_types, amount, document, whole_list=True).text
+    assert text.startswith(first_line) and "RC copy" in text and "Yes" not in text
+
+
+def test_the_whole_list_never_mentions_a_document_that_the_claim_does_not_need(connection):
+    text = check_documents(connection, ILLNESS, None, "Medico-legal certificate", whole_list=True).text
+    assert text.startswith("Documents for a health illness claim:")
 
 
 def test_missing_details_are_asked_for(connection):
@@ -114,6 +182,11 @@ def test_missing_details_are_asked_for(connection):
     assert "limit for a motor own damage claim is 3 days" in question.text and question.sources
     assert "health claim is 15 days" in check_reporting_time(connection, HEALTH).text
     assert check_reporting_time(connection, MOTOR, date(2026, 12, 10), date(2026, 12, 9)).kind == "ask"
+
+
+def test_a_believed_limit_gets_no_yes_or_no_if_two_limits_apply(connection):
+    text = check_believed_limit(connection, MOTOR + ILLNESS, 15).text
+    assert not text.startswith(("Yes", "No")) and "is 3 days" in text and "is 15 days" in text
 
 
 def test_claims_from_before_the_current_sop_are_not_judged(connection):

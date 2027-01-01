@@ -33,7 +33,7 @@ def get_vectors(connection: sqlite3.Connection, sections: list[dict]) -> np.ndar
 
 def text_to_embed(section: dict) -> str:
     """Google's recommended layout for a text that will be searched."""
-    return f"title: {section['section']} | text: {section['text']}"
+    return f"title: {section['sop_name']}, {section['section']} | text: {section['text']}"
 
 
 def fingerprint(text: str) -> str:

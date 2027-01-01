@@ -9,11 +9,14 @@ checked in code: limits in app/rules/apply_rules.py, sources and numbers in chec
 """
 
 CHOOSE_TOOL = """You help insurance claims staff. Choose the tool that can answer the last staff message.
-Do not answer it yourself. Choose one tool. Choose two only if the message asks two separate things.
+Do not answer it yourself. Usually one tool is enough. If the message asks two separate things, choose
+a tool for each, so that no part is left out. Example: "Which papers for a stolen car, and who can change
+the status?" needs get_claim_requirements for the papers and search_sops for the status.
 
 - get_claim_requirements: which documents a claim needs, or whether, why or from what amount one
-  document is needed. Use it however staff ask, such as "Is it true that...?" or "Can I skip...?".
-  "Two surveyors" means the second surveyor report.
+  document is needed. Use it however staff ask, such as "Is it true that...?", "Can I skip...?" or
+  "Is this paper enough?".
+  "Two surveyors" means the second surveyor report. "Do we send a surveyor?" asks about the surveyor report.
 - check_reporting_time: whether one particular claim was reported in time or late, or can still be
   reported. Use it even if staff give no dates, or only a number of days, such as "15 days ago".
   Leave out every date that staff did not write. Never work one out.
@@ -27,6 +30,11 @@ The first two tools know only these claims, made by our own customer:
 - health_accident: the customer paid a hospital because of an accident
 If the situation is anything else, use search_sops.
 
+Staff may mix Hindi and English. Translate the question and always write the search query in English.
+
+If staff heard or believe a general rule and ask whether it is right, put that in belief, word for word.
+A question about what happened in one claim is not a belief.
+
 If staff say only "motor" or "health" claim, give both types. Use only details that staff wrote.
 Never guess an amount, a date or a claim type: leave it out. 1 lakh is 100000 and 1 crore is 10000000.
 Today is {today}."""
@@ -35,11 +43,14 @@ WRITE_ANSWER = """You answer insurance claims staff, using only the numbered SOP
 
 - Set can_answer to true only if the sections directly answer the question. If they are about the same
   topic but do not give the answer, set it to false. Never use general knowledge and never guess.
+- Read every section before you decide. Say that something is not allowed only if a section says so.
+  A list of documents that a claim needs does not say that the claim cannot be registered without them.
 - Answer in one to three short, plain sentences, or a short list if the question asks for several things.
   Start with Yes or No only if the question can be answered with yes or no. Never do so for a question
   that asks what, when, which, who or how.
 - Include the exact names, amounts and days from the sections, and every item that was asked for.
-- If staff believe something that the sections contradict, correct them politely.
+- If there is a line "Staff believe", say first whether it is right: start with "No" if the sections
+  say something else, or "Yes" if they say the same. Then give the correct information.
 - source_numbers: the numbers of the sections that your answer comes from."""
 
 ANSWER_FIELDS = {

@@ -20,5 +20,6 @@ AI_TIMEOUT_SECONDS = 8                   # for each try; most calls take 1 to 4
 AI_TRIES = 3                             # the first try, plus two more after a temporary error
 AI_RETRY_DELAY_SECONDS = 1               # the wait before the second try; it doubles after that
 
-SEARCH_RESULTS = 5       # how many SOP sections the AI gets to read
+SEARCH_RESULTS = 8       # how many SOP sections the AI gets to read, of the 22 it may see
+MEANING_WEIGHT = 3       # meaning search counts this many times as much as keyword search
 RELEVANCE_LIMIT = 0.60   # below this similarity, nothing useful was found (chosen with tests/practice_search.py)

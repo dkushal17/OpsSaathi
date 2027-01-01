@@ -1,7 +1,7 @@
 """Answers one staff question, from start to finish.
 
 Used by: you, in the terminal; the chat screen in Stage 5.
-Edit here: the order of the steps, or the "I don't know" messages.
+Edit here: the order of the steps, the greeting, or the "I don't know" messages.
 
 The AI is called at most twice: once to choose a tool and once to write an answer.
 
@@ -24,6 +24,9 @@ from app.search.search import search
 
 DONT_KNOW_CLAIMS = f"I don't know. The SOPs do not cover this. {ASK_MANAGER}"
 DONT_KNOW_OTHER = "I don't know. This is not covered by the claims SOPs."
+GREETINGS = {"hi", "hii", "hello", "hey", "namaste", "good morning", "good afternoon", "good evening"}
+WELCOME = ("Hello! I answer questions about the claims SOPs, such as documents, time limits and tickets. "
+           "What would you like to know?")
 
 
 @dataclass
@@ -39,6 +42,8 @@ def answer_question(connection: sqlite3.Connection, question: str, earlier: list
     """earlier holds the messages before this one, such as [("Staff", "..."), ("Assistant", "...")]."""
     if not question.strip():
         return Answer("ask", "Please type a question.")
+    if question.lower().strip(" .,!?") in GREETINGS:  # only a greeting, so no AI call is needed
+        return Answer("ask", WELCOME)
     messages = [*earlier, ("Staff", question)]
     conversation = "\n".join(f"{who}: {text}" for who, text in messages)
     staff_text = "\n".join(text for who, text in messages if who == "Staff")
@@ -63,21 +68,27 @@ def run_choices(connection: sqlite3.Connection, choices: list[tuple[str, dict]],
         parts.append(from_rules(result))
     if searches or not parts:
         query = " ".join(details.get("query") or "" for details in searches).strip() or question
+        if not limits and query != question:
+            query = f"{question}\n{query}"  # the AI sometimes drops a part when it rewrites a question
         about_claims = not searches or any(details.get("topic") != "something else" for details in searches)
-        parts.append(answer_from_sops(connection, query, staff_text, about_claims))
+        belief = " ".join(details.get("belief") or "" for details in searches).strip()
+        parts.append(answer_from_sops(connection, query, staff_text, about_claims, belief))
     return join_parts(connection, parts)
 
 
-def answer_from_sops(connection: sqlite3.Connection, query: str, staff_text: str, about_claims: bool) -> Answer:
+def answer_from_sops(connection: sqlite3.Connection, query: str, staff_text: str, about_claims: bool,
+                     belief: str = "") -> Answer:
     """Search, let the AI write an answer from what was found, then check it."""
     dont_know = DONT_KNOW_CLAIMS if about_claims else DONT_KNOW_OTHER
     sections = search(connection, query)
     if not sections:
         return Answer("dont_know", dont_know, reason="nothing similar was found")
     numbered = "\n\n".join(
-        f"[{number}] {s['document']}, {s['section']}\n{s['text']}" for number, s in enumerate(sections, start=1)
+        f"[{number}] {s['document']} {s['sop_name']}, {s['section']}\n{s['text']}"
+        for number, s in enumerate(sections, start=1)
     )
-    reply = write_json(WRITE_ANSWER, f"Question: {query}\n\nSOP sections:\n{numbered}", ANSWER_FIELDS)
+    question = f"Question: {query}" + (f"\nStaff believe: {belief}" if belief else "")
+    reply = write_json(WRITE_ANSWER, f"{question}\n\nSOP sections:\n{numbered}", ANSWER_FIELDS)
     if reply.get("can_answer") is not True:
         return Answer("dont_know", dont_know, reason="the sections do not answer it")
     answer, source_numbers = reply.get("answer") or "", reply.get("source_numbers") or []
@@ -85,7 +96,7 @@ def answer_from_sops(connection: sqlite3.Connection, query: str, staff_text: str
     if problem:
         return Answer("dont_know", dont_know, reason=problem)
     cited = [sections[number - 1] for number in source_numbers]
-    limits = find_limits(connection, cited, query)
+    limits = find_limits(connection, cited, query, belief)
     if limits:  # the AI may have compared an amount or days itself. Only code may do that
         return from_rules(limits)
     return Answer("answer", answer.strip(), cited)

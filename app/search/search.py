@@ -1,8 +1,8 @@
 """Finds the SOP sections that best match a question, by meaning and by keyword.
 
-Used by: tests/practice_search.py now, and the assistant in the next step of Stage 3.
+Used by: app/assistant/answer.py and tests/practice_search.py.
 Edit here: how the two kinds of search are joined, which sections may be searched, or the filler words.
-The number of results and the relevance limit are in app/config.py.
+The number of results, the relevance limit and the weight of meaning search are in app/config.py.
 
 Try it: .venv\\Scripts\\python -m app.search.search "My car was stolen. What now?"
 """
@@ -10,6 +10,7 @@ import re
 import sqlite3
 import sys
 from contextlib import closing
+from pathlib import Path
 
 import numpy as np
 from rank_bm25 import BM25Okapi
@@ -57,10 +58,20 @@ def find_searchable(connection: sqlite3.Connection) -> list[dict]:
     Sections for managers are left out until the app knows the user's role (Stage 6).
     """
     rows = connection.execute(
-        """SELECT document, section, text FROM sop_sections
+        """SELECT document, section, text, file_name FROM sop_sections
            WHERE status = 'current' AND access = 'All staff' ORDER BY document, section"""
     )
-    return [dict(row) for row in rows]
+    return [{**row, "sop_name": read_sop_name(row["file_name"])} for row in rows]
+
+
+def read_sop_name(file_name: str) -> str:
+    """Change "MOT-01_v2.0_Motor_Claims.pdf" to "Motor Claims".
+
+    A section such as "1. Purpose" doesn't say which SOP it is from, so the name is searched too.
+    """
+    name = Path(file_name).stem
+    match = re.fullmatch(r"[^_]+_v[\d.]+_(.+)", name)
+    return (match[1] if match else name).replace("_", " ")
 
 
 def compare_meaning(connection: sqlite3.Connection, sections: list[dict], question: str) -> np.ndarray:
@@ -73,7 +84,7 @@ def compare_meaning(connection: sqlite3.Connection, sections: list[dict], questi
 
 def compare_keywords(sections: list[dict], question: str) -> np.ndarray:
     """BM25: a section scores more when it has the question's words, rare words most."""
-    words = [split_words(f"{section['section']} {section['text']}") for section in sections]
+    words = [split_words(f"{section['sop_name']} {section['section']} {section['text']}") for section in sections]
     return BM25Okapi(words).get_scores(split_words(question))
 
 
@@ -94,13 +105,14 @@ def add_points(similarities: np.ndarray, keyword_scores: np.ndarray) -> np.ndarr
     """Join the two searches by position, because their scores can't be compared directly.
 
     A section gets 1/61 for first place, 1/62 for second, and so on, from each search.
-    This is "reciprocal rank fusion", and 60 is its usual constant.
+    This is "reciprocal rank fusion", and 60 is its usual constant. Meaning search counts more,
+    because staff often use other words than the SOP.
     """
     points = np.zeros(len(similarities))
-    for scores in (similarities, keyword_scores):
+    for scores, weight in ((similarities, config.MEANING_WEIGHT), (keyword_scores, 1)):
         for place, i in enumerate(np.argsort(-scores, kind="stable"), start=1):
             if scores[i] > 0:  # no shared word means no keyword points
-                points[i] += 1 / (60 + place)
+                points[i] += weight / (60 + place)
     return points
 
 

@@ -5,6 +5,7 @@ Edit here: when you change how the two searches are joined, or which sections ma
 These tests don't show how well real search works. tests/practice_search.py does that.
 """
 import re
+from collections import Counter
 from contextlib import closing
 from datetime import date
 
@@ -86,6 +87,36 @@ def test_a_section_found_by_both_searches_wins():
     assert np.argmax(search.add_points(meaning, keywords)) == 1  # the first section has no matching word
 
 
+def test_meaning_counts_more_than_keywords():
+    meaning, keywords = np.array([0.8, 0.9]), np.array([2.0, 1.0])  # each search puts another section first
+    assert np.argmax(search.add_points(meaning, keywords)) == 1
+
+
+def test_the_only_section_with_the_exact_word_wins_from_any_place():
+    """This is why MEANING_WEIGHT isn't higher than 3: with 4, the last of 22 sections would lose."""
+    meaning, keywords = np.linspace(0.8, 0.6, 22), np.zeros(22)
+    keywords[-1] = 5.0  # such as "Finance", which meaning search doesn't understand well
+    assert np.argmax(search.add_points(meaning, keywords)) == 21
+
+
+def test_each_section_has_the_name_of_its_sop(connection):
+    assert {section["document"]: section["sop_name"] for section in search.find_searchable(connection)} == {
+        "HLT-01 v1.0": "Health Reimbursement", "MOT-01 v2.0": "Motor Claims", "REG-01 v1.0": "Claim Registration",
+        "STS-01 v1.0": "Claim Status and Tickets", "SVC-01 v1.0": "Service Times",
+    }
+
+
+def test_a_file_name_without_the_usual_parts_is_used_whole():
+    assert search.read_sop_name("theft_rules.pdf") == "theft rules"
+
+
+def test_both_searches_read_the_name_of_the_sop(connection):
+    sections = search.find_searchable(connection)
+    scores = search.compare_keywords(sections, "registration")
+    assert all(score > 0 for section, score in zip(sections, scores) if section["document"] == "REG-01 v1.0")
+    assert index.text_to_embed(sections[0]).startswith("title: Health Reimbursement, 1. Purpose | text: ")
+
+
 def test_amounts_stay_in_one_piece():
     assert search.split_words("FIR copy, ₹5,00,000") == ["fir", "copy", "5,00,000"]
 
@@ -127,12 +158,18 @@ def test_missing_sops_are_reported(tmp_path, embedded):
         search.search(connection, "theft")
 
 
-def test_practice_questions_have_real_sources_and_are_not_test_questions(connection):
-    practice = read_csv(PROJECT_FOLDER / "tests" / "practice_questions.csv")
-    locked = {q["question"].lower() for q in read_csv(PROJECT_FOLDER / "tests" / "expected" / "questions.csv")}
+def read_questions(name):
+    return read_csv(PROJECT_FOLDER / "tests" / name)
+
+
+def test_every_section_has_two_practice_questions(connection):
+    counts = Counter((row["document"], row["section"]) for row in read_questions("practice_sections.csv"))
+    assert counts == {(s["document"], s["section"]): 2 for s in search.find_searchable(connection)}
+
+
+def test_practice_questions_have_real_sources(connection):
     places = {(s["document"], s["section"]) for s in search.find_searchable(connection)}
-    for question in practice:
-        assert question["question"].lower() not in locked
+    for question in read_questions("practice_questions.csv"):
         assert (question["kind"] == "covered") == bool(question["document"])
         if question["document"]:
             assert (question["document"], question["section"]) in places, question["id"]

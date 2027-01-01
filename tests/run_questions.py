@@ -27,7 +27,7 @@ NEEDS_STAGE_4 = {"claim_lookup", "action", "Q22"}  # types or ids that can't be 
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)  # show each result at once
     questions = [q for q in read_csv(QUESTIONS_FILE) if not {q["type"], q["id"]} & NEEDS_STAGE_4]
     file = choose_file(go_on="continue" in sys.argv[1:])
     done = {row["id"] for row in read_csv(file)} if file.exists() else set()

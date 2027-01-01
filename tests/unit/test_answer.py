@@ -11,18 +11,20 @@ from datetime import date, timedelta
 import pytest
 
 from app.assistant import answer
-from app.assistant.answer import DONT_KNOW_CLAIMS, DONT_KNOW_OTHER, answer_question
+from app.assistant.answer import DONT_KNOW_CLAIMS, DONT_KNOW_OTHER, WELCOME, answer_question
 from app.assistant.check_answer import describe_older_version, find_problem, numbers_in
 from app.assistant.llm import AIError
-from app.assistant.tools import list_tools
+from app.assistant.tools import IS_IT_ENOUGH, list_tools
 from app.database import connect, prepare_database
 from app.ingest.import_sops import import_sops
 from app.rules.load_rules import load_rules
 
 SECOND_REPORT = "Second surveyor report"
 SECTIONS = [
-    {"document": "STS-01 v1.0", "section": "A. Closing", "text": "Close the claim after 30 days."},
-    {"document": "SVC-01 v1.0", "section": "B. Payment", "text": "Finance pays within 7 days."},
+    {"document": "STS-01 v1.0", "sop_name": "Claim Status", "section": "A. Closing",
+     "text": "Close the claim after 30 days."},
+    {"document": "SVC-01 v1.0", "sop_name": "Service Times", "section": "B. Payment",
+     "text": "Finance pays within 7 days."},
 ]
 
 
@@ -39,8 +41,9 @@ def connection(tmp_path_factory):
 
 @pytest.fixture
 def ai(monkeypatch):
-    """The pretend AI. Set ai["choices"] and ai["reply"]. ai["seen"] holds what it was sent."""
-    plan = {"choices": [], "reply": {}, "sections": SECTIONS, "seen": []}
+    """The pretend AI. Set ai["choices"] and ai["reply"]. ai["seen"] holds what it was sent,
+    and ai["searched"] what was searched for."""
+    plan = {"choices": [], "reply": {}, "sections": SECTIONS, "seen": [], "searched": []}
 
     def choose_tools(instructions, text, tools):
         plan["seen"].append(text)
@@ -51,7 +54,7 @@ def ai(monkeypatch):
         return plan["reply"]
     monkeypatch.setattr(answer, "choose_tools", choose_tools)
     monkeypatch.setattr(answer, "write_json", write_json)
-    monkeypatch.setattr(answer, "search", lambda connection, query: plan["sections"])
+    monkeypatch.setattr(answer, "search", lambda connection, query: plan["searched"].append(query) or plan["sections"])
     return plan
 
 
@@ -102,6 +105,13 @@ def test_an_amount_only_the_assistant_wrote_is_not_used(connection, ai):
     assert answer_question(connection, "Second surveyor report?", earlier).kind == "ask"
 
 
+@pytest.mark.parametrize("claim_types", [["motor_theft"], []])  # without a type, the document shows which claim it is
+def test_is_one_document_enough_gets_the_whole_list(connection, ai, claim_types):
+    ai["choices"] = choose_documents(claim_types=claim_types, document="FIR copy", wanted=IS_IT_ENOUGH)
+    result = answer_question(connection, "Only the FIR copy has come. Is that okay?")
+    assert result.text.startswith("FIR copy: needed for any amount.") and "Both vehicle keys" in result.text
+
+
 def test_an_unknown_document_shows_the_whole_list_and_never_says_no(connection, ai):
     ai["choices"] = choose_documents(claim_types=["motor_theft"], document="Police letter")
     result = answer_question(connection, "Do we need a police letter for a theft?")
@@ -142,7 +152,8 @@ def test_dates_that_the_ai_worked_out_are_not_used(connection, ai):
     ai["choices"] = choose_dates("2026-12-13", "2026-12-28")
     result = answer_question(connection, "Discharge was 15 days ago. Still in time?")
     assert result.kind == "ask" and "limit for a health illness claim is 15 days" in result.text
-    assert result.sources == [{"document": "HLT-01 v1.0", "section": "2. Time to report a claim"}]
+    assert "last day" not in result.text  # it would come from a date that staff never wrote
+    assert result.sources[0] == {"document": "HLT-01 v1.0", "section": "2. Time to report a claim"}
 
 
 def test_today_can_be_used_as_a_date(connection, ai):
@@ -153,6 +164,12 @@ def test_today_can_be_used_as_a_date(connection, ai):
 
 
 # --- SOP answers: the AI writes, code checks ---
+
+def test_the_ai_sees_which_sop_each_section_is_from(connection, ai):
+    ai["choices"] = choose_search()
+    answer_question(connection, "When can we close the claim?")
+    assert "[2] SVC-01 v1.0 Service Times, B. Payment\nFinance pays within 7 days." in ai["seen"][1]
+
 
 def test_a_good_answer_shows_only_the_cited_source(connection, ai):
     ai["choices"], ai["reply"] = choose_search(), reply("After 30 days.", 1)
@@ -179,7 +196,7 @@ def test_an_answer_that_fails_a_check_becomes_i_dont_know(connection, ai, bad_re
     assert reason in result.reason
 
 
-MOTOR_LIMITS = {"document": "MOT-01 v2.0", "section": "3. Documents for own damage claims",
+MOTOR_LIMITS = {"document": "MOT-01 v2.0", "sop_name": "Motor Claims", "section": "3. Documents for own damage claims",
                 "text": "Above ₹5,00,000 | a second surveyor report"}
 
 
@@ -195,7 +212,8 @@ def test_if_the_ai_picks_search_for_a_limit_the_rules_are_shown_instead(connecti
     assert result.sources == [{"document": "MOT-01 v2.0", "section": "3. Documents for own damage claims"}]
 
 
-MOTOR_TIME = {"document": "MOT-01 v2.0", "section": "2. Time to report a claim", "text": "Report within 3 days"}
+MOTOR_TIME = {"document": "MOT-01 v2.0", "sop_name": "Motor Claims", "section": "2. Time to report a claim",
+              "text": "Report within 3 days"}
 
 
 @pytest.mark.parametrize("question", ["The accident was 5 days ago. Still in time?",
@@ -207,6 +225,65 @@ def test_if_the_ai_picks_search_for_days_the_limit_is_shown_and_dates_are_asked(
     result = answer_question(connection, question)
     assert result.kind == "ask" and "Yes" not in result.text
     assert "limit for a motor claim is 3 days" in result.text and "Please tell me the date" in result.text
+
+
+@pytest.mark.parametrize("belief, start", [
+    ("customers have 7 days to report", "No, the limit is not 7 days. The limit for a motor claim is 3 days"),
+    ("customers have 3 days to report", "Yes, the limit is 3 days."),
+])
+def test_what_staff_believe_about_a_time_limit_is_checked_by_code(connection, ai, belief, start):
+    ai["choices"], ai["sections"] = choose_search("Time limit to report a stolen car?"), [MOTOR_TIME]
+    ai["choices"][0][1]["belief"] = belief
+    ai["reply"] = reply("The AI's answer.", 1)
+    result = answer_question(connection, f"My senior says {belief}. Right?")
+    assert result.kind == "answer" and result.text.startswith(start)
+
+
+@pytest.mark.parametrize("belief, question, kind, start", [
+    ("customers have 7 days", "I heard customers have 7 days. Right?", "answer",
+     "No, the limit is not 7 days. The limit for a motor theft claim is 3 days"),
+    ("customers have 3 days", "I heard customers have 3 days. Right?", "answer", "Yes, the limit is 3 days."),
+    (None, "It was reported 5 days after the theft. Late?", "ask", "The limit for a motor theft claim is 3 days"),
+    ("customers have 9 days", "I heard customers have 7 days. Right?", "ask", "The limit"),  # staff never wrote 9
+    ("customers have a week", "I heard customers have a week. Right?", "ask", "The limit"),  # no clear number
+])
+def test_a_belief_is_also_checked_in_the_reporting_time_tool(connection, ai, belief, question, kind, start):
+    ai["choices"] = [("check_reporting_time", {"claim_types": ["motor_theft"], "belief": belief})]
+    result = answer_question(connection, question)
+    assert result.kind == kind and result.text.startswith(start)
+
+
+@pytest.mark.parametrize("wanted, question, kind", [
+    ("the number of days allowed", "How many days to report a stolen car?", "answer"),
+    ("in time or late", "Is this theft claim late?", "ask"),
+    (None, "Is this theft claim late?", "ask"),
+    ("the number of days allowed", "The theft was 5 days ago. Still in time?", "ask"),  # the AI is wrong: this is one claim
+])
+def test_dates_are_asked_for_only_if_the_question_is_about_one_claim(connection, ai, wanted, question, kind):
+    ai["choices"] = [("check_reporting_time", {"claim_types": ["motor_theft"], "wanted": wanted})]
+    result = answer_question(connection, question)
+    assert result.kind == kind and "limit for a motor theft claim is 3 days" in result.text
+    assert ("Please tell me" in result.text) == (kind == "ask")
+    assert {"document": "MOT-01 v2.0", "section": "2. Time to report a claim"} in result.sources
+
+
+def test_a_general_question_without_a_claim_type_asks_for_it(connection, ai):
+    ai["choices"] = [("check_reporting_time", {"wanted": "the number of days allowed"})]
+    assert answer_question(connection, "How many days to report?").kind == "ask"
+
+
+def test_dates_win_over_a_belief(connection, ai):
+    ai["choices"] = choose_dates("2026-12-01", "2026-12-17")
+    ai["choices"][0][1]["belief"] = "20 days is fine"
+    question = "Discharged 1 December 2026, told us 17 December 2026. I heard 20 days is fine. Right?"
+    assert "claim is late" in answer_question(connection, question).text
+
+
+def test_other_beliefs_are_shown_to_the_ai(connection, ai):
+    ai["choices"], ai["reply"] = choose_search(), reply("No, after 30 days.", 1)
+    ai["choices"][0][1]["belief"] = "we can close it after 10 days"
+    assert answer_question(connection, "I heard we can close it after 10 days. True?").text == "No, after 30 days."
+    assert "Staff believe: we can close it after 10 days" in ai["seen"][-1]
 
 
 def test_missing_dates_are_still_asked_for_when_another_part_is_answered(connection, ai):
@@ -257,6 +334,32 @@ def test_two_questions_in_one_message_get_both_answers(connection, ai):
     assert [source["document"] for source in result.sources] == ["MOT-01 v2.0", "STS-01 v1.0"]
 
 
+def test_a_part_that_the_ai_drops_still_reaches_search_and_the_writing_step(connection, ai):
+    ai["choices"] = choose_search("What to do if the discharge summary is lost?")
+    answer_question(connection, "Patient lost the discharge summary. Register now or wait?")
+    for text in (ai["searched"][0], ai["seen"][1]):
+        assert "Register now or wait?" in text and "What to do if the discharge summary is lost?" in text
+
+
+def test_the_same_question_is_not_sent_twice(connection, ai):
+    ai["choices"] = choose_search("When can we close the claim?")
+    answer_question(connection, "When can we close the claim?")
+    assert ai["searched"] == ["When can we close the claim?"]
+
+
+def test_a_part_that_the_rules_answered_is_not_searched_again(connection, ai):
+    ai["choices"] = choose_documents(claim_types=["motor_theft"]) + choose_search()
+    answer_question(connection, "Which theft documents, and when can we close it?")
+    assert ai["searched"] == ["When can we close the claim?"]
+
+
+def test_an_amount_that_the_ai_drops_still_brings_up_the_approved_limits(connection, ai):
+    ai["choices"] = choose_search("Is a second surveyor report needed for a car claim?")
+    ai["sections"] = [MOTOR_LIMITS]
+    ai["reply"] = reply("Yes, always.", 1)
+    assert "above ₹5,00,000: Second surveyor report" in answer_question(connection, "Car claim of 4 lakh, two reports?").text
+
+
 def test_an_ai_failure_gives_its_message(connection, ai, monkeypatch):
     def fail(*_):
         raise AIError("The AI is too slow.")
@@ -269,11 +372,22 @@ def test_an_empty_question_is_not_sent_to_the_ai(connection, ai):
     assert answer_question(connection, "  ").kind == "ask" and ai["seen"] == []
 
 
+@pytest.mark.parametrize("greeting", ["hi", "Hello!", "  Good morning. ", "NAMASTE"])
+def test_a_greeting_gets_a_friendly_reply_without_the_ai(connection, ai, greeting):
+    result = answer_question(connection, greeting)
+    assert (result.kind, result.text) == ("ask", WELCOME) and ai["seen"] == []
+
+
+def test_a_question_that_starts_with_a_greeting_is_still_answered(connection, ai):
+    ai["choices"] = choose_documents(claim_types=["motor_theft"])
+    assert "FIR copy" in answer_question(connection, "Hi, which papers for a stolen car?").text
+
+
 # --- Numbers and older versions ---
 
 @pytest.mark.parametrize("text, number", [
     ("₹5,00,000", 500_000), ("500000", 500_000), ("5 lakh", 500_000), ("5 lakhs", 500_000), ("5L", 500_000),
-    ("5.5 lakh", 550_000), ("50k", 50_000), ("1 crore", 10_000_000), ("5 litres", 5), ("7 days", 7),
+    ("5.5 lakh", 550_000), ("50k", 50_000), ("12k", 12_000), ("1 crore", 10_000_000), ("5 litres", 5), ("7 days", 7),
 ])
 def test_amounts_are_understood_however_they_are_written(text, number):
     assert numbers_in(text) == {number}

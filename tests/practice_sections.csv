@@ -1,0 +1,45 @@
+﻿id,question,document,section
+S01,Customer already paid the hospital from his own pocket. Does our health SOP cover that?,HLT-01 v1.0,1. Purpose
+S02,What does a reimbursement claim mean for hospital bills?,HLT-01 v1.0,1. Purpose
+S03,She came home from the hospital on 3 November. What is the last date to file?,HLT-01 v1.0,2. Time to report a claim
+S04,Do we count the day the patient was sent home when checking the deadline?,HLT-01 v1.0,2. Time to report a claim
+S05,Which papers do we need for a 40000 hospitalisation claim?,HLT-01 v1.0,3. Documents by claim amount
+S06,When does a hospital claim need a tax ID card?,HLT-01 v1.0,3. Documents by claim amount
+S07,Patient broke his leg in a fall and was admitted. Anything more than the usual papers?,HLT-01 v1.0,4. Extra document for accidents
+S08,Is a medico-legal certificate required for a small injury bill?,HLT-01 v1.0,4. Extra document for accidents
+S09,The invoice from the hospital has somebody else's name on it. Is that okay?,HLT-01 v1.0,5. Checking the bills
+S10,Can the customer send scanned copies of the hospital invoices?,HLT-01 v1.0,5. Checking the bills
+S11,Does the new motor SOP apply to a claim we got in the last week of June 2026?,MOT-01 v2.0,1. Purpose
+S12,From which date did version 2 of the motor rules start?,MOT-01 v2.0,1. Purpose
+S13,The bike was hit on a Sunday. By which day must the owner tell us?,MOT-01 v2.0,2. Time to report a claim
+S14,Is the day of the crash counted in the deadline?,MOT-01 v2.0,2. Time to report a claim
+S15,Which papers do we need when a customer's car hits a tree?,MOT-01 v2.0,3. Documents for own damage claims
+S16,Is a garage quotation enough for a small repair claim?,MOT-01 v2.0,3. Documents for own damage claims
+S17,Does the owner have to hand over the keys of the stolen vehicle?,MOT-01 v2.0,4. Documents for theft claims
+S18,Is a police complaint copy compulsory when a scooter is stolen?,MOT-01 v2.0,4. Documents for theft claims
+S19,The owner has sent only half of the motor papers. Can I forward it for approval?,MOT-01 v2.0,5. If documents are missing
+S20,Can we decide a car claim while the driving licence copy is still pending?,MOT-01 v2.0,5. If documents are missing
+S21,The customer has no papers in hand today. Should I still open the claim?,REG-01 v1.0,1. Purpose
+S22,Do I wait for all the papers before making a new claim entry?,REG-01 v1.0,1. Purpose
+S23,What should I ask the caller for when he wants to make a new claim?,REG-01 v1.0,2. Details to collect
+S24,Do I need the customer's mobile number to open a claim?,REG-01 v1.0,2. Details to collect
+S25,Same policy but a different accident date. New claim or old one?,REG-01 v1.0,3. Check for a duplicate
+S26,His wife already called about this accident yesterday. What do I check before making an entry?,REG-01 v1.0,3. Check for a duplicate
+S27,What status does a brand new claim get?,REG-01 v1.0,4. Register and acknowledge
+S28,What happens in the system after I press save on a new claim?,REG-01 v1.0,4. Register and acknowledge
+S29,Customer came two months after the accident. Do I send him away?,REG-01 v1.0,5. Claims reported late
+S30,Can I tell the customer that his late claim is rejected?,REG-01 v1.0,5. Claims reported late
+S31,The screen shows Approved. Has the customer got the money already?,STS-01 v1.0,1. What each status means
+S32,What is the difference between Rejected and Closed?,STS-01 v1.0,1. What each status means
+S33,Can a rejected claim be moved back to review?,STS-01 v1.0,2. Allowed status changes
+S34,Which status can come after Approved?,STS-01 v1.0,2. Allowed status changes
+S35,All papers are in. Do I move the claim to the next status or tell somebody?,STS-01 v1.0,3. Who can change a status
+S36,Is a claims executive allowed to approve a claim?,STS-01 v1.0,3. Who can change a status
+S37,It has been two weeks and the papers still have not come. What do I send?,STS-01 v1.0,4. Reminders for missing documents
+S38,From which day do we count the reminder days?,STS-01 v1.0,4. Reminders for missing documents
+S39,I cannot tell if this bill is acceptable. Which ticket is that?,STS-01 v1.0,5. When to raise a ticket
+S40,The bank transfer to the customer bounced. What do I raise?,STS-01 v1.0,5. When to raise a ticket
+S41,How fast should we confirm a new claim to the customer?,SVC-01 v1.0,1. Service times
+S42,How many working days do we have to decide a car claim?,SVC-01 v1.0,1. Service times
+S43,Which desk handles appeals and how fast do they answer?,SVC-01 v1.0,2. Ticket teams
+S44,Which team do document doubts go to?,SVC-01 v1.0,2. Ticket teams

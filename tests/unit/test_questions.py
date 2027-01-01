@@ -16,6 +16,7 @@ from docx import Document
 
 from app.config import PROJECT_FOLDER, SAMPLE_DATA_FOLDER
 from app.database import read_csv
+from tests import practice_limits, practice_random
 from tests.scoring import check_facts, contains
 
 QUESTIONS = read_csv(PROJECT_FOLDER / "tests" / "expected" / "questions.csv")
@@ -40,6 +41,18 @@ def read_section_titles() -> dict[str, set[str]]:
         document = " ".join(file.name.split("_")[:2])
         titles[document] = {sheet["A1"].value for sheet in openpyxl.load_workbook(file)}
     return titles
+
+
+def test_no_locked_question_is_used_for_practice():
+    """A question that the app was improved with can't show how good the app is."""
+    practice = [row["question"] for name in ("practice_questions.csv", "practice_sections.csv")
+                for row in read_csv(PROJECT_FOLDER / "tests" / name)]
+    assert len(set(practice)) == len(practice)
+    for module in (practice_limits, practice_random):
+        lists = [value for value in vars(module).values() if isinstance(value, list)]  # also lists added later
+        practice += [row[0] for questions in lists for row in questions]
+    assert len(practice) > 150
+    assert {q["question"].lower() for q in QUESTIONS} & {question.lower() for question in practice} == set()
 
 
 def test_only_whole_words_match():
