@@ -2,7 +2,7 @@
 
 Used by: streamlit_app.py.
 Edit here: the text on the screen, the buttons, the example questions, the status colours, or what the sidebar
-shows. The main colours, borders and sizes are in .streamlit/config.toml.
+shows. The main colours, borders and sizes are in .streamlit/config.toml, and the sources in app/ui/sources.py.
 
 Streamlit runs main() again after every click. So the chat is kept in st.session_state, and changes wait
 in the database. This file decides nothing: answer.py answers, and only confirm.py saves.
@@ -21,6 +21,7 @@ from app.config import LONGEST_QUESTION, QUESTIONS_PER_SESSION, STAFF_NAME
 from app.database import connect, prepare_database, reset_sample_data
 from app.ingest.import_sops import import_sops
 from app.rules.load_rules import load_rules
+from app.ui.sources import show_sources
 
 EXAMPLES = [
     "What is missing on CLM-1005?",
@@ -60,7 +61,7 @@ def main() -> None:
     with closing(connect()) as connection:
         show_sidebar(connection)
         for number, message in enumerate(messages):
-            show_message(number, message)
+            show_message(connection, number, message)
         question = read_question(messages)
         if question:
             show_question(question)
@@ -133,7 +134,7 @@ def show_question(text: str) -> None:
             st.text(text)  # exactly as typed, without formatting
 
 
-def show_message(number: int, message: dict) -> None:
+def show_message(connection: sqlite3.Connection, number: int, message: dict) -> None:
     if message["who"] == "Staff":
         show_question(message["text"])
         return
@@ -141,9 +142,7 @@ def show_message(number: int, message: dict) -> None:
         st.error(message["text"])
     else:
         st.markdown(message["text"].replace("\n", "  \n"))  # two spaces keep the line break
-    with st.container(horizontal=True, gap="small"):
-        for source in message.get("sources", []):
-            st.badge(f"{source['document']}, {source['section']}", color="gray")
+    show_sources(connection, message.get("sources", []))
     if message.get("state") == "waiting":
         show_card(number, message)
 

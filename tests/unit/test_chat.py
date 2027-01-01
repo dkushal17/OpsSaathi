@@ -82,7 +82,28 @@ def test_an_answer_is_shown_with_its_source(screen, ai):
     ai["answers"] = [PLAIN]
     ask(screen, "When can we close a claim?")
     assert not screen.exception
-    assert "After 30 days." in words(screen) and "STS-01 v1.0, 4. Reminders" in words(screen)
+    assert "After 30 days." in words(screen) and "STS-01 v1.0, 4. Reminders" in words(screen)  # no such section: name only
+
+
+def open_sources(screen):
+    """The text of each source that can be opened: {label: text}."""
+    return {item.proto.popover.label: item.text[0].value for item in screen.get("popover") if item.text}
+
+
+def test_a_source_opens_the_exact_sop_text(screen, ai, file):
+    section = "3. Documents for own damage claims"
+    ai["answers"] = [Answer("answer", "Yes.", [{"document": "MOT-01 v2.0", "section": section}])]
+    ask(screen, "Is a second surveyor report needed?")
+    saved = read(file, f"SELECT text FROM sop_sections WHERE document = 'MOT-01 v2.0' AND section = '{section}'")
+    assert "surveyor" in saved and open_sources(screen) == {f"MOT-01 v2.0, {section}": saved}
+
+
+def test_the_text_for_managers_only_is_never_shown(screen, ai, file):
+    with closing(connect(file)) as connection:
+        hidden = dict(connection.execute("SELECT document, section, text FROM sop_sections WHERE access = 'Managers only'").fetchone())
+    ai["answers"] = [Answer("answer", "Yes.", [{"document": hidden["document"], "section": hidden["section"]}])]
+    ask(screen, "Who can approve?")
+    assert not screen.exception and open_sources(screen) == {} and hidden["text"] not in words(screen)
 
 
 def test_an_example_can_be_clicked_and_then_disappears(screen, ai):
