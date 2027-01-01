@@ -1,0 +1,100 @@
+"""Asks the real AI the approved test questions, scores the answers and saves them.
+
+Run all:          .venv\\Scripts\\python -m tests.run_questions
+Go on after a stop: .venv\\Scripts\\python -m tests.run_questions continue
+Edit here: NEEDS_STAGE_4, when claim lookups and actions are built.
+
+It makes up to 2 calls to the answer model per question and takes some minutes, because the free
+plan allows only some calls per minute. Each answer is saved at once in tests/results/.
+"""
+import csv
+import sqlite3
+import sys
+import time
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+from app import config
+from app.assistant.answer import Answer, answer_question
+from app.database import connect, read_csv
+from tests.scoring import score
+
+QUESTIONS_FILE = Path(__file__).parent / "expected" / "questions.csv"
+RESULTS_FOLDER = Path(__file__).parent / "results"
+COLUMNS = ["id", "type", "question", "result", "behaviour", "facts", "source", "kind", "answer", "cited", "reason", "model"]
+NEEDS_STAGE_4 = {"claim_lookup", "action", "Q22"}  # types or ids that can't be answered yet
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    questions = [q for q in read_csv(QUESTIONS_FILE) if not {q["type"], q["id"]} & NEEDS_STAGE_4]
+    file = choose_file(go_on="continue" in sys.argv[1:])
+    done = {row["id"] for row in read_csv(file)} if file.exists() else set()
+    with closing(connect()) as connection:
+        for question in questions:
+            if question["id"] in done:
+                continue
+            answer = ask_patiently(connection, question["question"])
+            if answer.kind == "error":
+                print(f"\nStopped at {question['id']}: {answer.text}\nRun it again with the word: continue")
+                return
+            row = make_row(question, answer)
+            save(file, row)
+            print(f"{row['result']}  {row['id']} {row['question']}")
+    show_scores(read_csv(file))
+    print(f"\nSaved in {file.relative_to(config.PROJECT_FOLDER)}")
+
+
+def choose_file(go_on: bool) -> Path:
+    """A new file for each run, so that runs can be compared. "continue" uses the newest one."""
+    RESULTS_FOLDER.mkdir(exist_ok=True)
+    saved = sorted(RESULTS_FOLDER.glob("*.csv"))
+    return saved[-1] if go_on and saved else RESULTS_FOLDER / f"{datetime.now():%Y-%m-%d_%H%M%S}.csv"
+
+
+def ask_patiently(connection: sqlite3.Connection, question: str) -> Answer:
+    """A problem with the AI service is not a wrong answer, so wait and try again."""
+    for wait in (30, 60, 0):
+        answer = answer_question(connection, question)
+        if answer.kind != "error":
+            break
+        time.sleep(wait)
+    return answer
+
+
+def make_row(question: dict, answer: Answer) -> dict:
+    checks = score(question, answer)
+    return {
+        "id": question["id"], "type": question["type"], "question": question["question"],
+        "result": "FAIL" if any(checks.values()) else "pass", **checks,
+        "kind": answer.kind, "answer": answer.text, "reason": answer.reason, "model": config.AI_MODEL,
+        "cited": " | ".join(f"{source['document']}, {source['section']}" for source in answer.sources),
+    }
+
+
+def save(file: Path, row: dict) -> None:
+    is_new = not file.exists()
+    with open(file, "a", encoding="utf-8-sig" if is_new else "utf-8", newline="") as opened:
+        writer = csv.DictWriter(opened, COLUMNS)
+        if is_new:
+            writer.writeheader()
+        writer.writerow(row)
+
+
+def show_scores(rows: list[dict]) -> None:
+    """Separate scores show what is weak: the behaviour, the facts or the sources."""
+    for name in dict.fromkeys(row["type"] for row in rows):
+        group = [row for row in rows if row["type"] == name]
+        print(f"\n{name:16} {sum(row['result'] == 'pass' for row in group)} of {len(group)}", end="")
+    print(f"\n{'ALL':16} {sum(row['result'] == 'pass' for row in rows)} of {len(rows)}")
+    for check in ("behaviour", "facts", "source"):
+        print(f"{check + ' right':16} {sum(not row[check] for row in rows)} of {len(rows)}")
+    for row in rows:
+        if row["result"] == "FAIL":
+            problems = "; ".join(row[check] for check in ("behaviour", "facts", "source") if row[check])
+            print(f"\n{row['id']} {row['question']}\n  Problem: {problems}\n  Answer: {row['answer']}\n  Cited: {row['cited']}")
+
+
+if __name__ == "__main__":
+    main()

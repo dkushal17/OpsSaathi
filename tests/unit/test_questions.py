@@ -16,6 +16,7 @@ from docx import Document
 
 from app.config import PROJECT_FOLDER, SAMPLE_DATA_FOLDER
 from app.database import read_csv
+from tests.scoring import check_facts, contains
 
 QUESTIONS = read_csv(PROJECT_FOLDER / "tests" / "expected" / "questions.csv")
 SOPS = PROJECT_FOLDER / "data" / "sops"
@@ -41,14 +42,10 @@ def read_section_titles() -> dict[str, set[str]]:
     return titles
 
 
-def contains(text: str, phrase: str) -> bool:
-    """Look for whole words only, so that "No" is not found inside "Not" or "know"."""
-    return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text, re.IGNORECASE) is not None
-
-
 def test_only_whole_words_match():
     assert contains("No, it is not needed.", "no")
     assert not contains("I know this one.", "no")
+    assert not contains("The casino is late.", "no")
 
 
 def test_counts_and_ids():
@@ -59,11 +56,7 @@ def test_counts_and_ids():
 
 @pytest.mark.parametrize("question", QUESTIONS, ids=lambda q: q["id"])
 def test_expected_answer_passes_its_own_checks(question):
-    answer = question["expected_answer"]
-    for fact in question["must_include"].split(" | "):
-        assert any(contains(answer, wording) for wording in fact.split(" / ")), fact
-    for wording in re.split(r" \| | / ", question["must_not_include"] or ""):
-        assert not wording or not contains(answer, wording), wording
+    assert check_facts(question, question["expected_answer"]) == ""
 
 
 def test_sources_are_real_sections():
