@@ -1,0 +1,10 @@
+# Settings of the chat screen. The AI key does not belong here: it goes in .env.
+[browser]
+gatherUsageStats = false   # send nothing about the use of the app to Streamlit
+
+[server]
+showEmailPrompt = false    # otherwise the first start waits for an email address
+
+[client]
+toolbarMode = "minimal"    # hide the developer menu
+showErrorDetails = "none"  # visitors see a plain message, the details are in the terminal

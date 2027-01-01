@@ -6,4 +6,5 @@ google-genai==3.12.0 # talks to Gemini
 python-dotenv==1.2.5 # reads the key from .env
 rank-bm25==0.2.2     # keyword search
 numpy==2.4.6         # compares embeddings (the last version for Python 3.11)
+streamlit==1.69.0    # the chat screen
 pytest==9.2.0        # runs the tests
