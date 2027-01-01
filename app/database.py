@@ -120,6 +120,29 @@ CREATE TABLE manager_questions (
     asked_date   TEXT NOT NULL CHECK (date(asked_date) IS asked_date)
 );
 """,
+    # 7. Who changed what, for managers. Only app/actions/confirm.py fills it. The triggers refuse
+    # every later change, so an entry can't be corrected or removed by mistake.
+    """
+CREATE TABLE audit_log (
+    log_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    at           TEXT NOT NULL,
+    staff_name   TEXT NOT NULL,
+    role         TEXT NOT NULL,
+    what         TEXT NOT NULL,
+    claim_id     TEXT,
+    before       TEXT,
+    after        TEXT,
+    outcome      TEXT NOT NULL CHECK (outcome IN ('done', 'refused')),
+    reason       TEXT
+);
+CREATE TRIGGER audit_log_keep BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'The log is never changed'); END;
+CREATE TRIGGER audit_log_stay BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'The log is never deleted'); END;
+""",
+    # 8. The emergency switch: one row, which says whether changes are possible at all.
+    """
+CREATE TABLE action_switch (is_on INTEGER NOT NULL CHECK (is_on IN (0, 1)));
+INSERT INTO action_switch VALUES (1);
+""",
 ]
 
 
@@ -175,6 +198,13 @@ def load_sample_data(connection: sqlite3.Connection, folder: Path = SAMPLE_DATA_
                :status, :created_by, :created_date)""",
             read_csv(folder / "tickets.csv"),
         )
+
+
+def reset_sample_data(connection: sqlite3.Connection) -> None:
+    """Bring back the claims and tickets of the start. SOPs, rules and embeddings stay. All or nothing."""
+    for table in ("pending_actions", "manager_questions", "tickets", "claim_documents", "claims"):
+        connection.execute(f"DELETE FROM {table}")
+    load_sample_data(connection)  # saves the deleting and the loading together
 
 
 def prepare_database(database_file: Path = DATABASE_FILE) -> None:

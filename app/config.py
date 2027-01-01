@@ -13,7 +13,11 @@ SOP_FOLDER = PROJECT_FOLDER / "data" / "sops"
 RULES_FILE = PROJECT_FOLDER / "data" / "rules.csv"
 DATABASE_FILE = PROJECT_FOLDER / "data" / "opssaathi.db"
 
-STAFF_NAME = "manager_1"  # saved with every change. A fixed demo name until roles come in Stage 6
+STAFF_NAME = "manager_1"        # the user in the terminal, and the first one on the screen. All users: permissions.py
+ACTION_EXPIRES_MINUTES = 15    # after that, a waiting change can't be confirmed any more
+
+QUESTIONS_PER_SESSION = 20  # on the chat screen, so that one visitor can't use up the free AI limit
+LONGEST_QUESTION = 500      # letters
 
 AI_MODEL = "gemini-3.5-flash-lite"       # reads questions and writes answers
 EMBEDDING_MODEL = "gemini-embedding-2"   # turns text into numbers for meaning search
