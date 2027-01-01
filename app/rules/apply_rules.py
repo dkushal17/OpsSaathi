@@ -1,6 +1,6 @@
 """Answers questions about exact limits from the approved rules. No AI is used here.
 
-Used by: the tests now, and the assistant's tools later in Stage 3.
+Used by: app/assistant/tools.py.
 Edit here: how an amount or a number of days is compared, or the wording of these answers.
 To change a limit itself, edit data/rules.csv instead.
 """
