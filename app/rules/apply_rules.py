@@ -49,7 +49,7 @@ def check_reporting_time(connection: sqlite3.Connection, claim_types: list[str],
     if reported_date is None:
         missing.append("the date the claim was reported")
     if missing:
-        return RuleAnswer("ask", f"Please tell me {' and '.join(missing)}.")
+        return ask_for_dates(connection, claim_types, f"Please tell me {' and '.join(missing)}.")
     days = (reported_date - event_date).days
     if days < 0:
         return RuleAnswer("ask", "The reported date is before the event. Please check both dates.")
@@ -60,13 +60,27 @@ def check_reporting_time(connection: sqlite3.Connection, claim_types: list[str],
         if rule is None:
             return no_rules_loaded()
         if reported_date.isoformat() < rule["effective_date"]:
-            return RuleAnswer("cannot_check", f"{rule['source_document']} started on {rule['effective_date']}, and "
+            return RuleAnswer("cannot_check", f"{rule['source_document']} started on {long_date(date.fromisoformat(rule['effective_date']))}, and "
                               f"this claim was reported before that. Its limit may not apply. {ASK_MANAGER}")
         result = "late" if days > rule["report_within_days"] else "in time"
-        texts[claim_type] = (f"The {{claim}} is {result}. It was reported {days} day{'' if days == 1 else 's'} after the event, and the "
-                             f"limit is {rule['report_within_days']} days. The day of the event is not counted.")
+        texts[claim_type] = (f"The {{claim}} is {result}. The event was on {long_date(event_date)} and it was reported "
+                             f"on {long_date(reported_date)}, {days} day{'' if days == 1 else 's'} later. The limit is "
+                             f"{rule['report_within_days']} days, and the day of the event is not counted.")
         sources.append(rule)
     return RuleAnswer("answer", join_texts(texts), list_sources(sources))
+
+
+def ask_for_dates(connection: sqlite3.Connection, claim_types: list[str], question: str) -> RuleAnswer:
+    """Ask for what is missing, and already tell staff the limit if the claim type is known."""
+    texts, sources = {}, []
+    for claim_type in claim_types:
+        rule = next((r for r in find_rules(connection, claim_type) if r["report_within_days"]), None)
+        if rule is None:
+            return no_rules_loaded()
+        texts[claim_type] = (f"The limit for a {{claim}} is {rule['report_within_days']} days, "
+                             "and the day of the event is not counted.")
+        sources.append(rule)
+    return RuleAnswer("ask", "\n\n".join([join_texts(texts), question] if texts else [question]), list_sources(sources))
 
 
 def find_rules(connection: sqlite3.Connection, claim_type: str) -> list[dict]:
@@ -114,10 +128,11 @@ def describe_one_document(rules: list[dict], amount: int | None, document: str) 
             if name.lower() == document.lower():
                 reason = f"{name}: needed for {limit_in_words(rule)}."
                 if rule["comparison"] == "any":
-                    return f"Yes, for every {{claim}}. {reason}", [rule]
+                    return f"Yes, it is needed for every {{claim}}. {reason}", [rule]
                 if amount is None:
                     return f"For a {{claim}}, it depends on the amount. {reason}", [rule]
-                answer = "Yes, for" if is_needed(rule, amount) else "No, not for"
+                # "Yes" alone could be misread if staff ask "Can I skip it?"
+                answer = "Yes, it is needed for" if is_needed(rule, amount) else "No, it is not needed for"
                 return f"{answer} a {{claim}} of {rupees(amount)}. {reason}", [rule]
     return f"No. The SOP does not list \"{document}\" for a {{claim}}.", rules
 
@@ -140,6 +155,11 @@ def rupees(amount: int) -> str:
         groups.insert(0, first[-2:])
         first = first[:-2]
     return "₹" + ",".join([*groups, last_three])
+
+
+def long_date(day: date) -> str:
+    """Write 2026-12-10 as 10 December 2026, so that staff notice a misread date."""
+    return f"{day.day} {day:%B %Y}"
 
 
 def join_texts(texts: dict[str, str]) -> str:

@@ -1,6 +1,6 @@
 """The only file that talks to the AI service (Gemini).
 
-Used by: nothing yet; search and answers will use it in the next steps of Stage 3.
+Used by: app/search/ (embeddings) and app/assistant/answer.py (choosing tools, writing answers).
 Edit here: to change the AI provider, or the messages shown when the AI fails.
 Model names and time limits are in app/config.py. The key is read from .env and never printed.
 
@@ -8,6 +8,8 @@ Check your key and connection with: .venv\\Scripts\\python -m app.assistant.llm
 """
 import json
 import os
+import time
+from collections.abc import Callable
 from functools import cache
 
 import httpx2
@@ -49,10 +51,8 @@ def embed(texts: list[str]) -> list[list[float]]:
     contents = [types.Content(parts=[types.Part(text=text)]) for text in texts]
     settings = types.EmbedContentConfig(output_dimensionality=config.EMBEDDING_SIZE)
     client = get_client()
-    try:
-        reply = client.models.embed_content(model=config.EMBEDDING_MODEL, contents=contents, config=settings)
-    except AI_FAILURES as error:
-        raise AIError(explain(error)) from error
+    reply = send(lambda: client.models.embed_content(
+        model=config.EMBEDDING_MODEL, contents=contents, config=settings))
     vectors = [item.values for item in reply.embeddings or []]
     if len(vectors) != len(texts):
         raise AIError("The AI returned the wrong number of embeddings. Please try again.")
@@ -62,30 +62,52 @@ def embed(texts: list[str]) -> list[list[float]]:
 def ask(instructions: str, text: str, **settings):
     """Send one request to the AI model and return its whole reply."""
     client = get_client()
-    try:
-        # Google keeps requests by default. store=False switches that off.
-        return client.interactions.create(
-            model=config.AI_MODEL, system_instruction=instructions, input=text, store=False, **settings
-        )
-    except AI_FAILURES as error:
-        raise AIError(explain(error)) from error
+    # Google keeps requests by default. store=False switches that off.
+    return send(lambda: client.interactions.create(
+        model=config.AI_MODEL, system_instruction=instructions, input=text, store=False, **settings))
+
+
+def send(request: Callable):
+    """Make a request, and try again after a temporary problem.
+
+    Google's library can do this too, but it waits as long as Google suggests, which was over
+    30 seconds. Staff are waiting, so the waits are set here.
+    """
+    for attempt in range(1, config.AI_TRIES + 1):
+        try:
+            return request()
+        except AI_FAILURES as error:
+            if attempt == config.AI_TRIES or not is_temporary(error):
+                raise AIError(explain(error)) from error
+        time.sleep(config.AI_RETRY_DELAY_SECONDS * 2 ** (attempt - 1))
+
+
+def is_temporary(error: Exception) -> bool:
+    """No status means that no reply came: the AI was too slow or there was no connection."""
+    status = find_status(error)
+    return status is None or status in (408, 429) or status >= 500
+
+
+def find_status(error: Exception) -> int | None:
+    """The two families of errors keep the status number under different names."""
+    return getattr(error, "status_code", None) or getattr(error, "code", None)
 
 
 @cache
 def get_client() -> genai.Client:
-    """Connect once and reuse the connection. Google's library does the retries."""
+    """Connect once and reuse the connection."""
     load_dotenv(config.PROJECT_FOLDER / ".env")
     key = os.environ.get("LLM_API_KEY", "").strip()
     if not key:
         raise AIError("The AI key is missing. Add LLM_API_KEY to the .env file.")
-    retries = types.HttpRetryOptions(attempts=config.AI_TRIES, initial_delay=config.AI_RETRY_DELAY_SECONDS)
+    retries = types.HttpRetryOptions(attempts=1)  # send() does the retries
     options = types.HttpOptions(timeout=config.AI_TIMEOUT_SECONDS * 1000, retry_options=retries)  # milliseconds
     return genai.Client(api_key=key, http_options=options)
 
 
 def explain(error: Exception) -> str:
     """Turn a technical error into a message that says what to do."""
-    status = getattr(error, "status_code", None) or getattr(error, "code", None)
+    status = find_status(error)
     if isinstance(error, TIMEOUTS):
         return "The AI took too long to answer. Please try again."
     if status in (401, 403) or (status == 400 and "api key" in str(error).lower()):

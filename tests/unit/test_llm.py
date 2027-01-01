@@ -24,7 +24,7 @@ SEARCH_TOOL = {"type": "function", "name": "search", "description": "Search",
 class PretendAI:
     """Each request gets the next reply: (status, body). The last reply is repeated."""
     def __init__(self):
-        self.replies, self.requests, self.delay = [], [], 0
+        self.replies, self.requests, self.delay, self.headers = [], [], 0, {}
 
 
 @pytest.fixture
@@ -43,6 +43,8 @@ def ai(monkeypatch):
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
+                for name, value in pretend.headers.items():
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(data)
             except OSError:
@@ -121,6 +123,14 @@ def test_a_temporary_problem_is_tried_again(ai):
     ai.replies = [failure(503), reply_with(text_step('{"answer": "ok"}'))]
     assert ask_for_json() == {"answer": "ok"}
     assert len(ai.requests) == 2
+
+
+@pytest.mark.parametrize("action", [ask_for_json, lambda: llm.embed(["text"])], ids=["answer", "embedding"])
+def test_a_long_wait_suggested_by_google_is_not_followed(ai, action):
+    ai.replies, ai.headers = [failure(503)], {"Retry-After": "4"}  # the real one was over 30
+    start = time.monotonic()
+    message_of(action)
+    assert time.monotonic() - start < 4
 
 
 @pytest.mark.parametrize("action", [ask_for_json, lambda: llm.embed(["text"])], ids=["answer", "embedding"])

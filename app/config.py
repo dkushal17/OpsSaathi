@@ -16,7 +16,7 @@ DATABASE_FILE = PROJECT_FOLDER / "data" / "opssaathi.db"
 AI_MODEL = "gemini-3.5-flash-lite"       # reads questions and writes answers
 EMBEDDING_MODEL = "gemini-embedding-2"   # turns text into numbers for meaning search
 EMBEDDING_SIZE = 768                     # numbers per text; Google suggests 768, 1536 or 3072
-AI_TIMEOUT_SECONDS = 15                  # for each try
+AI_TIMEOUT_SECONDS = 8                   # for each try; most calls take 1 to 4
 AI_TRIES = 3                             # the first try, plus two more after a temporary error
 AI_RETRY_DELAY_SECONDS = 1               # the wait before the second try; it doubles after that
 

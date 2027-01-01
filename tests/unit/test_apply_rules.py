@@ -82,7 +82,7 @@ def test_without_an_amount_every_limit_is_listed(connection):
 
 def test_health_claim_of_unknown_type_shows_the_difference(connection):
     same = check_documents(connection, HEALTH, 100_000, "PAN card copy").text
-    assert same.count("No, not for a health claim") == 1  # the same for both, so said once
+    assert same.count("No, it is not needed for a health claim") == 1  # the same for both, so said once
     different = check_documents(connection, HEALTH, 100_000, "Medico-legal certificate").text
     assert "for a health illness claim" in different and "every health accident claim" in different
 
@@ -103,7 +103,7 @@ def test_reporting_time(connection, claim_types, event, reported, expected):
 
 
 def test_one_day_is_not_written_as_1_days(connection):
-    assert "1 day after" in check_reporting_time(connection, MOTOR, date(2026, 12, 10), date(2026, 12, 11)).text
+    assert "1 day later" in check_reporting_time(connection, MOTOR, date(2026, 12, 10), date(2026, 12, 11)).text
 
 
 def test_missing_details_are_asked_for(connection):
@@ -111,6 +111,8 @@ def test_missing_details_are_asked_for(connection):
     question = check_reporting_time(connection, MOTOR)
     assert question.kind == "ask"
     assert "date of the accident" in question.text and "reported" in question.text
+    assert "limit for a motor own damage claim is 3 days" in question.text and question.sources
+    assert "health claim is 15 days" in check_reporting_time(connection, HEALTH).text
     assert check_reporting_time(connection, MOTOR, date(2026, 12, 10), date(2026, 12, 9)).kind == "ask"
 
 
