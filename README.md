@@ -1,5 +1,7 @@
 # OpsSaathi
 
+[![Tests](https://github.com/dkushal17/OpsSaathi/actions/workflows/tests.yml/badge.svg)](https://github.com/dkushal17/OpsSaathi/actions/workflows/tests.yml)
+
 An assistant for insurance claims staff. It answers questions from the company's SOPs and shows the source. It can also look up a claim, raise a ticket or change a claim's status, but only after a person confirms.
 
 **Live demo:** https://opssaathi.streamlit.app/ (no sign-in needed). If the app is asleep, click the wake button and wait for it to start. All visitors share the same sample data; *Reset demo data* on the left brings it back.
@@ -25,7 +27,7 @@ The first run installs the libraries (about 2 minutes on my laptop), creates `.e
 `run.ps1` was tested in a fresh folder on Windows 11. `run.sh` has not been tested on a Mac or Linux computer.
 
 **Try these:**
-1. "What is missing on CLM-1005?", then the same for CLM-1004. The two claims are ₹1 apart.
+1. "What is missing on CLM-1005?", then the same for CLM-1004. The two claims are ₹1 apart. Click a source to read the exact SOP text.
 2. "Please approve CLM-1010". Check the card, confirm, and find the claim under *Claims* on the left.
 3. "Can we pay a claim in cash?" The SOPs don't say, so it doesn't guess.
 4. Choose `executive_1` on the left and ask to approve CLM-1003. Only a manager may do that.
@@ -88,7 +90,7 @@ The first run is the fairest score, because I improved the app after seeing it. 
 | My senior says customers have 7 days to report a stolen car. Is that right? | It **passed by luck**: the limit was right, but it never said "No". The word check found "no" in another sentence. I saw it only by reading the answers | Code now compares what staff believe with the rule |
 | How many days does a customer have to report a car accident? | The right limit, and then a request for dates that nobody needed | The AI now says what staff want to know, and code acts on it |
 
-Run the code tests, without AI: `.venv\Scripts\python -m pytest`
+Run the code tests, without AI: `.venv\Scripts\python -m pytest`. GitHub also runs them after every push.
 Run the 41 questions on the real AI: `.venv\Scripts\python -m tests.run_questions`
 
 ## What doesn't work yet

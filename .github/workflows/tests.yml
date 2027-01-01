@@ -1,0 +1,21 @@
+# GitHub runs the code tests after every push. They use a pretend AI, so no key is needed.
+# The result is under "Actions" on GitHub. Edit here: when the tests run, or the Python version.
+name: Tests
+
+on: push
+
+permissions:
+  contents: read   # the tests only read the code
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest
