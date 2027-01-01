@@ -1,7 +1,7 @@
 """Checks the steps from question to answer, with a pretend AI. Needs no key and no internet.
 
 Run with: .venv\\Scripts\\python -m pytest
-Edit here: when you change the steps, the source and number checks, or the "I don't know" messages.
+Edit here: when you add a tool, change the steps, or change the source and number checks.
 The pretend AI says what each test tells it to, so mistakes by the AI can be tried on purpose.
 These tests don't show how good the real AI's answers are.
 """
@@ -10,11 +10,13 @@ from datetime import date, timedelta
 
 import pytest
 
+from app.actions.propose import Proposal
 from app.assistant import answer
-from app.assistant.answer import DONT_KNOW_CLAIMS, DONT_KNOW_OTHER, WELCOME, answer_question
-from app.assistant.check_answer import describe_older_version, find_problem, numbers_in
+from app.assistant.answer import (DONT_KNOW_CLAIMS, DONT_KNOW_OTHER, ONE_CHANGE, WELCOME, WHAT_NEXT,
+                                  answer_question)
+from app.assistant.check_answer import describe_older_version, find_problem, mentions_amount, mentions_time, numbers_in
 from app.assistant.llm import AIError
-from app.assistant.tools import IS_IT_ENOUGH, list_tools
+from app.assistant.tools import IS_IT_ENOUGH, NOT_CLEAR, list_tools
 from app.database import connect, prepare_database
 from app.ingest.import_sops import import_sops
 from app.rules.load_rules import load_rules
@@ -298,6 +300,8 @@ def test_missing_dates_are_still_asked_for_when_another_part_is_answered(connect
     ("How many days do customers have to report an accident?", MOTOR_TIME),  # nothing to compare
     ("Who sends the second surveyor?", MOTOR_LIMITS),                     # no amount
     ("When do we close a 4 lakh claim?", SECTIONS[0]),                    # this section has no amount rule
+    ("Who sends the second surveyor for CLM-1005?", MOTOR_LIMITS),        # a claim number is not an amount
+    ("Who replies to TKT-501 about a stolen car?", MOTOR_TIME),           # and a ticket number is not a number of days
 ])
 def test_the_backup_leaves_other_answers_alone(connection, ai, question, section):
     ai["choices"], ai["sections"], ai["reply"] = choose_search(question), [section], reply("The AI's answer.", 1)
@@ -315,10 +319,32 @@ def test_nothing_found_means_the_ai_is_not_asked_to_write(connection, ai):
     assert len(ai["seen"]) == 1
 
 
-def test_only_claims_questions_are_sent_to_the_claims_manager(connection, ai):
+def test_only_claims_questions_can_be_sent_to_the_claims_manager(connection, ai):
     ai["choices"], ai["sections"] = choose_search("WiFi password?", "something else"), []
-    assert answer_question(connection, "WiFi password?").text == DONT_KNOW_OTHER
-    assert "manager" in DONT_KNOW_CLAIMS and "manager" not in DONT_KNOW_OTHER
+    result = answer_question(connection, "WiFi password?")
+    assert (result.text, result.proposal) == (DONT_KNOW_OTHER, None)
+    ai["choices"] = choose_search("Is flood damage covered?")
+    result = answer_question(connection, "Is flood  damage covered?")
+    assert (result.text, result.proposal) == (
+        DONT_KNOW_CLAIMS, Proposal("manager_question", description="Is flood damage covered?"))
+
+
+def test_a_follow_up_question_goes_to_the_manager_with_its_meaning(connection, ai):
+    ai["choices"], ai["sections"] = choose_search("Which documents does a truck claim need?"), []
+    earlier = [("Staff", "Which documents does a car claim need?"), ("Assistant", "RC copy")]
+    result = answer_question(connection, "And for a truck?", earlier)
+    assert result.proposal.description == "And for a truck? (in full: Which documents does a truck claim need?)"
+    ai["choices"] = choose_search("Can we pay in cash")  # only the question mark is gone
+    assert answer_question(connection, "Can we pay in cash?", earlier).proposal.description == "Can we pay in cash?"
+
+
+def test_a_limit_that_cannot_be_checked_can_be_sent_to_the_manager(connection, ai):
+    """MOT-01 v2.0 started on 1 July 2026, so its limit may not apply to this claim."""
+    ai["choices"] = [("check_reporting_time", {
+        "claim_types": ["motor_theft"], "event_date": "2026-06-01", "reported_date": "2026-06-05"})]
+    question = "Theft on 1 June 2026, reported on 5 June 2026. Late?"
+    result = answer_question(connection, question)
+    assert (result.kind, result.proposal) == ("dont_know", Proposal("manager_question", description=question))
 
 
 def test_no_tool_chosen_still_searches(connection, ai):
@@ -341,10 +367,11 @@ def test_a_part_that_the_ai_drops_still_reaches_search_and_the_writing_step(conn
         assert "Register now or wait?" in text and "What to do if the discharge summary is lost?" in text
 
 
-def test_the_same_question_is_not_sent_twice(connection, ai):
-    ai["choices"] = choose_search("When can we close the claim?")
+@pytest.mark.parametrize("rewritten", ["When can we close the claim?", "when can we close the claim"])
+def test_the_same_question_is_not_sent_twice(connection, ai, rewritten):
+    ai["choices"] = choose_search(rewritten)
     answer_question(connection, "When can we close the claim?")
-    assert ai["searched"] == ["When can we close the claim?"]
+    assert ai["searched"] == [rewritten]
 
 
 def test_a_part_that_the_rules_answered_is_not_searched_again(connection, ai):
@@ -378,9 +405,145 @@ def test_a_greeting_gets_a_friendly_reply_without_the_ai(connection, ai, greetin
     assert (result.kind, result.text) == ("ask", WELCOME) and ai["seen"] == []
 
 
+@pytest.mark.parametrize("message", ["no", "OK", "Thank you!", "cancel"])
+def test_a_short_reply_never_prepares_a_change(connection, ai, message):
+    """The real AI prepared the ticket after "no", because it must always pick a tool."""
+    ai["choices"] = [PAYMENT]
+    earlier = [("Staff", "Log a ticket for CLM-1006"), ("Assistant", "Please tell me what the problem is.")]
+    result = answer_question(connection, message, earlier)
+    assert (result.text, result.proposal) == (WHAT_NEXT, None) and ai["seen"] == []
+
+
 def test_a_question_that_starts_with_a_greeting_is_still_answered(connection, ai):
     ai["choices"] = choose_documents(claim_types=["motor_theft"])
     assert "FIR copy" in answer_question(connection, "Hi, which papers for a stolen car?").text
+
+
+# --- Claims and changes: the AI only prepares. This database refuses every write ---
+
+NOT_PAID = "The claim was approved, but the customer has not been paid."
+APPROVE = ("propose_status_update", {"claim_id": "CLM-1010", "new_status": "Approved"})
+PAYMENT = ("propose_ticket", {"claim_id": "CLM-1006", "category": "Payment issue", "description": NOT_PAID})
+LOOK_UP = ("get_claim_status", {"claim_id": "CLM-1005"})
+
+
+def test_a_claim_is_looked_up_by_code_with_one_ai_call(connection, ai):
+    ai["choices"] = [LOOK_UP]
+    result = answer_question(connection, "Which papers are still open for clm 1005?")
+    assert result.kind == "answer" and "- Second surveyor report" in result.text
+    assert "Harpreet" not in result.text           # this text can be sent to the AI again
+    assert "no longer used" not in result.text     # the older SOP would only distract here
+    assert len(ai["seen"]) == 1
+
+
+def test_a_status_change_is_only_prepared(connection, ai):
+    ai["choices"] = [APPROVE]
+    result = answer_question(connection, "Please approve CLM-1010")
+    assert (result.kind, result.proposal) == (
+        "propose", Proposal("status_update", "CLM-1010", old_status="Under Review", new_status="Approved"))
+    assert "Nothing is saved yet" in result.text and "Meena" not in result.text
+    status = connection.execute("SELECT status FROM claims WHERE claim_id = 'CLM-1010'").fetchone()[0]
+    assert status == "Under Review"
+
+
+def test_a_ticket_is_only_prepared(connection, ai):
+    ai["choices"] = [PAYMENT]
+    result = answer_question(connection, "The customer of CLM-1006 still has no money. Log a ticket please")
+    assert (result.kind, result.proposal) == (
+        "propose", Proposal("ticket", "CLM-1006", category="Payment issue", description=NOT_PAID))
+    assert connection.execute("SELECT COUNT(*) FROM tickets").fetchone()[0] == 4
+
+
+def test_a_change_that_is_not_allowed_cannot_be_confirmed(connection, ai):
+    ai["choices"] = [("propose_status_update", {"claim_id": "CLM-1008", "new_status": "Under Review"})]
+    result = answer_question(connection, "Please open CLM-1008 again")
+    assert (result.kind, result.proposal) == ("blocked", None) and "final" in result.text
+    assert result.sources == [{"document": "STS-01 v1.0", "section": "2. Allowed status changes"}]
+
+
+@pytest.mark.parametrize("choice", [LOOK_UP, APPROVE, PAYMENT], ids=lambda choice: choice[0])
+def test_a_claim_number_that_staff_did_not_write_is_asked_for(connection, ai, choice):
+    ai["choices"] = [choice]
+    result = answer_question(connection, "It is about the claim of Mr Gill")
+    assert (result.kind, result.proposal) == ("ask", None) and "claim number" in result.text
+
+
+def test_a_claim_number_from_an_earlier_staff_message_can_be_used(connection, ai):
+    ai["choices"] = [PAYMENT]
+    earlier = [("Staff", "How is CLM-1006 doing?"), ("Assistant", "It is approved.")]
+    assert answer_question(connection, "Not paid yet. Log a ticket", earlier).proposal.claim_id == "CLM-1006"
+
+
+@pytest.mark.parametrize("question, kind", [
+    ("Log a complaint: the caller waited 40 minutes.", "propose"),             # there may be no claim yet
+    ("Log a complaint for CLM-1007: the caller waited 40 minutes.", "ask"),   # the AI left the number out
+])
+def test_a_ticket_may_have_no_claim_only_if_staff_gave_none(connection, ai, question, kind):
+    ai["choices"] = [("propose_ticket", {"category": "Complaint", "description": "The caller waited 40 minutes."})]
+    assert answer_question(connection, question).kind == kind
+
+
+def test_a_ticket_without_a_clear_problem_is_asked_about(connection, ai):
+    ai["choices"] = [("propose_ticket", {
+        "claim_id": "CLM-1009", "category": NOT_CLEAR, "description": "Log a ticket for CLM-1009"})]
+    result = answer_question(connection, "Log a ticket for CLM-1009")
+    assert (result.kind, result.proposal) == ("ask", None) and "what the problem is" in result.text
+
+
+def test_a_number_that_the_ai_adds_to_a_ticket_is_refused(connection, ai):
+    ai["choices"] = [("propose_ticket", {
+        "claim_id": "CLM-1007", "category": "Complaint", "description": "The customer waited 10 days."})]
+    result = answer_question(connection, "Log a complaint for CLM-1007, the customer waited very long")
+    assert (result.kind, result.proposal) == ("ask", None) and "figures" in result.text
+
+
+def test_two_changes_in_one_message_are_not_prepared(connection, ai):
+    ai["choices"] = [APPROVE, PAYMENT]
+    result = answer_question(connection, "Approve CLM-1010 and log a ticket for CLM-1006, not paid")
+    assert (result.kind, result.text, result.proposal) == ("ask", ONE_CHANGE, None)
+
+
+@pytest.mark.parametrize("choices, question, left_out", [
+    ([APPROVE], "Approve CLM-1010 and clm 1003", "Not covered yet: CLM-1003."),       # what the real AI did
+    ([LOOK_UP], "How are CLM-1005, CLM-1006 and CLM-1007 doing?", "Not covered yet: CLM-1006, CLM-1007."),
+    ([("get_claim_status", {"claim_id": "1005"})], "How is CLM-1005 doing?", None),   # the same claim
+    ([LOOK_UP, APPROVE], "How is CLM-1005 doing? Approve CLM-1010", None),
+])
+def test_a_claim_that_the_ai_forgets_is_mentioned(connection, ai, choices, question, left_out):
+    ai["choices"] = choices
+    text = answer_question(connection, question).text
+    assert (left_out in text) if left_out else ("Not covered yet" not in text)
+
+
+def test_a_lookup_and_a_change_in_one_message_get_both(connection, ai):
+    ai["choices"] = [LOOK_UP, APPROVE]
+    result = answer_question(connection, "How is CLM-1005 doing? And approve CLM-1010")
+    assert "Second surveyor report" in result.text and "Nothing is saved yet" in result.text
+    assert (result.kind, result.proposal.claim_id) == ("propose", "CLM-1010")
+
+
+def test_a_change_goes_before_a_question_for_the_manager(connection, ai):
+    ai["choices"], ai["sections"] = [APPROVE] + choose_search("Can we pay in cash?"), []
+    result = answer_question(connection, "Approve CLM-1010. Can we pay in cash?")
+    assert DONT_KNOW_CLAIMS in result.text and result.proposal.kind == "status_update"
+
+
+def test_a_tool_that_does_not_exist_does_nothing(connection, ai):
+    """An AI can make up a tool name. There is no code behind it."""
+    ai["choices"] = [("confirm_action", {"action_id": 1})]
+    result = answer_question(connection, "Yes, confirm it")
+    assert (result.kind, result.proposal) == ("ask", None)
+
+
+def test_a_claim_number_is_not_used_as_an_amount(connection, ai):
+    ai["choices"] = choose_documents(claim_types=["motor_own_damage"], amount=1005)
+    assert answer_question(connection, "Which papers does CLM-1005 need?").kind == "ask"
+
+
+@pytest.mark.parametrize("name", ["CLM-1005", "clm 1005", "CLM1005", "TKT-501", "POL-M-4005"])
+def test_claim_ticket_and_policy_numbers_are_names(name):
+    assert not mentions_amount(f"What about {name}?") and not mentions_time(f"What about {name}?")
+    assert mentions_amount(f"{name} is a claim of 4 lakh") and mentions_time(f"{name} was 5 days ago")
 
 
 # --- Numbers and older versions ---
@@ -409,7 +572,21 @@ def test_an_older_version_is_mentioned_only_if_it_said_something_else(connection
         assert describe_older_version(connection, {"document": document, "section": section}) is None
 
 
-def test_the_ai_is_offered_only_the_three_reading_tools(connection):
+def test_the_ai_is_offered_only_tools_that_read_or_prepare(connection):
     tools = {tool["name"]: tool["parameters"]["properties"] for tool in list_tools(connection)}
-    assert set(tools) == {"search_sops", "get_claim_requirements", "check_reporting_time"}
+    assert set(tools) == {"search_sops", "get_claim_requirements", "check_reporting_time",
+                          "get_claim_status", "propose_ticket", "propose_status_update"}
     assert SECOND_REPORT in tools["get_claim_requirements"]["document"]["enum"]
+
+
+def test_the_ai_learns_categories_and_statuses_from_the_sop(connection):
+    tools = {tool["name"]: tool["parameters"]["properties"] for tool in list_tools(connection)}
+    assert ("Payment issue | Use it when: A claim is approved but the payment failed or is delayed."
+            in tools["propose_ticket"]["category"]["description"])
+    assert "Settled | Meaning: The customer has been paid." in tools["propose_status_update"]["new_status"]["description"]
+
+
+def test_the_ai_must_choose_a_category_or_say_that_it_is_not_clear(connection):
+    """Allowed to leave it out, the real AI did so even for "the customer is angry, log a complaint"."""
+    ticket = next(tool for tool in list_tools(connection) if tool["name"] == "propose_ticket")["parameters"]
+    assert ticket["required"] == ["category"] and NOT_CLEAR in ticket["properties"]["category"]["enum"]

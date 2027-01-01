@@ -1,4 +1,4 @@
-"""The tools the AI can choose from. All of them only read.
+"""The tools the AI can choose from. They only read or prepare: none of them saves anything.
 
 Used by: app/assistant/answer.py.
 Edit here: to add a tool, or to change the details the AI must give for one.
@@ -8,23 +8,31 @@ The AI only names a tool and its details. Code runs it, and treats the details a
 import sqlite3
 from datetime import date
 
-from app.assistant.check_answer import mentions_amount, mentions_time, numbers_in
+from app.actions.find_claim import (ASK_CLAIM_NUMBER, describe_claim, find_claim_numbers, find_section,
+                                    read_claim_number)
+from app.actions.propose import TICKET_CATEGORIES, ActionAnswer, propose_status_update, propose_ticket
+from app.actions.status_rules import ALLOWED_CHANGES
+from app.assistant.check_answer import mentions_amount, mentions_time, numbers_in, without_claim_numbers
 from app.rules.apply_rules import (RuleAnswer, check_believed_limit, check_documents, check_reporting_time,
                                    describe_time_limits)
 from app.rules.check_rules import CLAIM_TYPES, split_list
 
 NUMBER_OF_DAYS = "the number of days allowed"
 IS_IT_ENOUGH = "is it enough"
+NOT_CLEAR = "not clear"
 RULES_SAY = "Please compare the amount with the approved limits:"
+CHANGE_TOOLS = ("propose_ticket", "propose_status_update")
+CLAIM_TOOLS = ("get_claim_status", *CHANGE_TOOLS)
 
 CLAIM_TYPES_FIELD = {"type": "array", "items": {"type": "string", "enum": sorted(CLAIM_TYPES)}}
 BELIEF_FIELD = {"type": "string", "description": "A general rule that staff heard or believe, only if they ask "
                                                  "whether it is right. Otherwise leave it out"}
 DATE_FIELD = {"type": "string", "description": "Written as 2026-12-31. Leave out if not given"}
+CLAIM_ID_FIELD = {"type": "string", "description": "Such as CLM-1005. Leave out if staff did not write the number"}
 
 
 def list_tools(connection: sqlite3.Connection) -> list[dict]:
-    """Describe the tools for the AI. The document names come from the approved rules."""
+    """Describe the tools for the AI. Names and meanings come from the approved rules and the current SOP."""
     return [
         describe("search_sops", "Find SOP sections about a question.", {
             "query": {"type": "string", "description": "The full question in English, clear without the earlier messages. "
@@ -51,6 +59,22 @@ def list_tools(connection: sqlite3.Connection) -> list[dict]:
             "reported_date": DATE_FIELD,
             "belief": BELIEF_FIELD,
         }, required=["wanted"]),
+        describe("get_claim_status", "Look up one claim in our database: its status and its missing documents.", {
+            "claim_id": CLAIM_ID_FIELD,
+        }),
+        describe("propose_ticket", "Prepare a ticket. Staff confirm it later.", {
+            "claim_id": CLAIM_ID_FIELD,
+            "category": {"type": "string", "enum": [*TICKET_CATEGORIES, NOT_CLEAR], "description":
+                         "The one that fits best. Not clear: only if staff did not say what the problem is.\n"
+                         + read_sop_table(connection, "When to raise a ticket", "Ticket category: ")},
+            "description": {"type": "string", "description": "The problem in one or two sentences, in English. "
+                                                             "Use only what staff wrote"},
+        }, required=["category"]),
+        describe("propose_status_update", "Prepare a status change of one claim. Staff confirm it later.", {
+            "claim_id": CLAIM_ID_FIELD,
+            "new_status": {"type": "string", "enum": list(ALLOWED_CHANGES), "description": "Leave out if staff did not "
+                           "say it.\n" + read_sop_table(connection, "What each status means", "Status: ")},
+        }),
     ]
 
 
@@ -75,7 +99,8 @@ def run_limit_tool(connection: sqlite3.Connection, name: str, details: dict, sta
         return check_reporting_time(connection, claim_types, event, reported)
 
     amount = details.get("amount")
-    if amount is not None and (not isinstance(amount, int) or amount <= 0 or amount not in numbers_in(staff_text)):
+    written = numbers_in(without_claim_numbers(staff_text))
+    if amount is not None and (not isinstance(amount, int) or amount <= 0 or amount not in written):
         # The AI made the amount up or misread it. Every limit depends on it, so ask.
         return RuleAnswer("ask", "Please write the claim amount in figures, such as ₹5,00,000.")
     document = details.get("document")
@@ -85,6 +110,29 @@ def run_limit_tool(connection: sqlite3.Connection, name: str, details: dict, sta
         claim_types = find_claim_types(connection, document)  # "FIR" alone: say which claims need it
     # "Yes, it is needed" would sound like "yes, it is enough", so show the whole list.
     return check_documents(connection, claim_types, amount, document, whole_list=details.get("wanted") == IS_IT_ENOUGH)
+
+
+def run_claim_tool(connection: sqlite3.Connection, name: str, details: dict, question: str,
+                   staff_text: str) -> RuleAnswer | ActionAnswer:
+    """Run one of the three tools about one claim. They look up or prepare, and save nothing."""
+    claim_id = read_claim_number(details.get("claim_id"), staff_text)
+    if name == "get_claim_status":
+        return describe_claim(connection, claim_id)
+    if name == "propose_status_update":
+        return propose_status_update(connection, claim_id, details.get("new_status"))
+    # A ticket may have no claim. But a number that the AI made up or left out must not turn into "no claim".
+    if claim_id is None and (details.get("claim_id") or find_claim_numbers(question)):
+        return ActionAnswer("ask", ASK_CLAIM_NUMBER)
+    description = str(details.get("description") or "")
+    if numbers_in(description) - numbers_in(staff_text):  # invented by the AI, and staff could overlook it
+        return ActionAnswer("ask", "Please describe the problem again, and write every number in figures.")
+    return propose_ticket(connection, claim_id, details.get("category"), description)
+
+
+def find_left_out_claims(choices: list[tuple[str, dict]], question: str) -> list[str]:
+    """Claims that staff wrote but the AI did not use: for "Approve CLM-1010 and CLM-1003" it picked only the first."""
+    used = {read_claim_number(details.get("claim_id"), question) for name, details in choices if name in CLAIM_TOOLS}
+    return [number for number in find_claim_numbers(question) if number not in used] if used else []
 
 
 def find_limits(connection: sqlite3.Connection, sections: list[dict], question: str, belief: str = "") -> RuleAnswer | None:
@@ -135,6 +183,12 @@ def find_claim_types(connection: sqlite3.Connection, document: str) -> list[str]
     """The claim types that have a rule asking for this document."""
     rows = connection.execute("SELECT claim_types, required_documents FROM rules ORDER BY rule_id").fetchall()
     return list_claim_types([row for row in rows if document in split_list(row["required_documents"])])
+
+
+def read_sop_table(connection: sqlite3.Connection, title: str, start: str) -> str:
+    """The lines of an SOP table, word for word. So if the SOP changes, the AI is told the new meaning too."""
+    section = find_section(connection, title)
+    return "\n".join(line for line in (section["text"] if section else "").splitlines() if line.startswith(start))
 
 
 def list_document_names(connection: sqlite3.Connection) -> list[str]:

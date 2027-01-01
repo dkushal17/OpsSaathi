@@ -1,6 +1,6 @@
 """Checks a ticket or status change that staff ask for, and writes the preview. It saves nothing.
 
-Used by: app/actions/confirm.py now, and the assistant from Stage 4, step 3.
+Used by: app/assistant/tools.py and answer.py; app/terminal.py; app/actions/confirm.py.
 Edit here: what is checked before staff can confirm, the ticket categories, or the text of a preview.
 Which status can follow which is in status_rules.py. Everything that saves is in confirm.py.
 """
@@ -97,12 +97,13 @@ def propose_ticket(connection: sqlite3.Connection, claim_id: str | None, categor
         return ActionAnswer("blocked", no_such_claim(claim_id))
     sources = find_source(connection, "When to raise a ticket")
     if category not in list(TICKET_CATEGORIES):
-        return ActionAnswer("ask", f"Please tell me the ticket category: {', '.join(TICKET_CATEGORIES)}.", sources)
+        return ActionAnswer("ask", "Please tell me what the problem is, and the ticket category if you know it: "
+                                   f"{', '.join(TICKET_CATEGORIES)}.", sources)
     description = " ".join(str(description or "").split())
     if not description or len(description) > LONGEST_DESCRIPTION:
         return ActionAnswer("ask", "Please describe the problem in one or two sentences.", sources)
     about = f"for {claim_id}" if claim_id else "without a claim number"
-    text = f"Ready to confirm: a {category} ticket {about}. It says: \"{description}\" Nothing is saved yet."
+    text = f"Ready to confirm: a ticket {about}, category {category}. It says: \"{description}\" Nothing is saved yet."
     return ActionAnswer("propose", text, sources, Proposal("ticket", claim_id, category=category, description=description))
 
 

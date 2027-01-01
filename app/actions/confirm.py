@@ -1,7 +1,7 @@
 """Everything that saves: it keeps an action as waiting, and makes the change when a person confirms.
 
 This is the only file that changes claims or tickets, and nothing in app/assistant/ may import it.
-Used by: the tests now, the terminal from Stage 4, step 3, and later the Confirm button.
+Used by: app/terminal.py; the Confirm button in Stage 5.
 Edit here: what happens on Confirm or Cancel. What is allowed is decided in propose.py.
 """
 import logging

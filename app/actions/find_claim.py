@@ -1,6 +1,6 @@
 """Looks up one claim and works out which documents are still missing. It only reads, and uses no AI.
 
-Used by: you, in the terminal; app/actions/propose.py and confirm.py; the assistant from Stage 4, step 3.
+Used by: app/assistant/tools.py; app/actions/propose.py and confirm.py; you, with the command below.
 Edit here: what staff see about a claim, or how missing documents are found.
 To change which documents a claim needs, edit data/rules.csv instead.
 
@@ -121,6 +121,11 @@ def read_claim_number(text: str | None, staff_text: str) -> str | None:
     if number is None or number[1] not in re.findall(r"\d+", staff_text):
         return None
     return f"CLM-{number[1]}"
+
+
+def find_claim_numbers(text: str) -> list[str]:
+    """Every claim number in a text, each once, such as ["CLM-1005", "CLM-1006"]."""
+    return list(dict.fromkeys(f"CLM-{digits}" for digits in re.findall(r"CLM[\s-]*(\d+)", text, re.IGNORECASE)))
 
 
 if __name__ == "__main__":

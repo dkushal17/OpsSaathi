@@ -8,10 +8,10 @@ These are instructions, not protection. An AI can ignore them, so every rule tha
 checked in code: limits in app/rules/apply_rules.py, sources and numbers in check_answer.py.
 """
 
-CHOOSE_TOOL = """You help insurance claims staff. Choose the tool that can answer the last staff message.
-Do not answer it yourself. Usually one tool is enough. If the message asks two separate things, choose
-a tool for each, so that no part is left out. Example: "Which papers for a stolen car, and who can change
-the status?" needs get_claim_requirements for the papers and search_sops for the status.
+CHOOSE_TOOL = """You help insurance claims staff. Choose the tool that can answer the last staff message,
+or prepare what it asks for. Do not answer it yourself. Usually one tool is enough. If the message asks two
+separate things, choose a tool for each, so that no part is left out. Example: "Which papers for a stolen
+car, and who can change the status?" needs get_claim_requirements for the papers and search_sops for the status.
 
 - get_claim_requirements: which documents a claim needs, or whether, why or from what amount one
   document is needed. Use it however staff ask, such as "Is it true that...?", "Can I skip...?" or
@@ -20,6 +20,13 @@ the status?" needs get_claim_requirements for the papers and search_sops for the
 - check_reporting_time: whether one particular claim was reported in time or late, or can still be
   reported. Use it even if staff give no dates, or only a number of days, such as "15 days ago".
   Leave out every date that staff did not write. Never work one out.
+- get_claim_status: the status of one particular claim, or which of its documents are missing. Use it if
+  staff write a claim number, such as CLM-1005, or name a customer and ask about the claim.
+- propose_ticket: staff ask to raise, create or log a ticket.
+- propose_status_update: staff ask to change the status of one claim, such as to approve, reject, settle
+  or close it.
+  Choose these two only if the last staff message asks for the ticket or the change itself. "Who can approve
+  a claim?" and "The payment is late. What do I do?" are questions, so use search_sops.
 - search_sops: everything else. Use it for other how, why, who and when questions, for general questions
   about time limits, and for what to do if a document is missing, lost or a copy.
 
@@ -36,8 +43,8 @@ If staff heard or believe a general rule and ask whether it is right, put that i
 A question about what happened in one claim is not a belief.
 
 If staff say only "motor" or "health" claim, give both types. Use only details that staff wrote.
-Never guess an amount, a date or a claim type: leave it out. 1 lakh is 100000 and 1 crore is 10000000.
-Today is {today}."""
+Never guess a claim number, an amount, a date or a claim type: leave it out.
+1 lakh is 100000 and 1 crore is 10000000. Today is {today}."""
 
 WRITE_ANSWER = """You answer insurance claims staff, using only the numbered SOP sections below the question.
 

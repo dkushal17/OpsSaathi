@@ -1,7 +1,7 @@
 """All settings in one place.
 
 Used by: every other file in app/.
-Edit here: file locations, AI model names, time limits and search settings.
+Edit here: file locations, the demo user, AI model names, time limits and search settings.
 Never put API keys here. They belong in .env.
 """
 from pathlib import Path
@@ -12,6 +12,8 @@ SAMPLE_DATA_FOLDER = PROJECT_FOLDER / "data" / "seed"
 SOP_FOLDER = PROJECT_FOLDER / "data" / "sops"
 RULES_FILE = PROJECT_FOLDER / "data" / "rules.csv"
 DATABASE_FILE = PROJECT_FOLDER / "data" / "opssaathi.db"
+
+STAFF_NAME = "manager_1"  # saved with every change. A fixed demo name until roles come in Stage 6
 
 AI_MODEL = "gemini-3.5-flash-lite"       # reads questions and writes answers
 EMBEDDING_MODEL = "gemini-embedding-2"   # turns text into numbers for meaning search

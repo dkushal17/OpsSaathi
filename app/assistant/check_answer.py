@@ -1,6 +1,6 @@
 """Checks an answer written by the AI before staff see it, and adds what an older SOP said.
 
-Used by: app/assistant/answer.py, and numbers_in also by tools.py.
+Used by: app/assistant/answer.py. tools.py uses the functions about numbers.
 Edit here: to make the checks stricter, or to change the note about older versions.
 """
 import re
@@ -11,6 +11,7 @@ MULTIPLY = {"k": 1_000, "thousand": 1_000, "l": 100_000, "lac": 100_000, "lakh":
 AMOUNT_WORD = re.compile(r"\b(thousand|lac|lakh|crore)s?\b", re.IGNORECASE)  # "four lakh"
 TIME_WORD = re.compile(r"\b(ago|yesterday|today|last|weeks?|months?|fortnight|two|three|four|five|six|seven|eight|nine|ten"
                        r"|fifteen|twenty|thirty)\b", re.IGNORECASE)
+CLAIM_NUMBER = re.compile(r"\b(?:CLM|TKT|POL-[A-Z])[\s-]*\d+", re.IGNORECASE)  # also ticket and policy numbers
 NUMBER = re.compile(r"(\d[\d,]*(?:\.\d+)?)(?:\s*(k|thousand|l|lac|lakh|cr|crore)s?\b)?", re.IGNORECASE)
 
 
@@ -44,12 +45,19 @@ def numbers_in(text: str) -> set[float]:
 
 def mentions_amount(text: str) -> bool:
     """Did staff write an amount, in figures or words? A year also counts, which does no harm."""
+    text = without_claim_numbers(text)
     return any(number >= 1_000 for number in numbers_in(text)) or AMOUNT_WORD.search(text) is not None
 
 
 def mentions_time(text: str) -> bool:
     """Did staff say when something happened, such as "15 days ago", "yesterday" or a date?"""
+    text = without_claim_numbers(text)
     return any(number < 1_000 for number in numbers_in(text)) or TIME_WORD.search(text) is not None
+
+
+def without_claim_numbers(text: str) -> str:
+    """CLM-1005 is a name. Read as a number, it would look like an amount of ₹1,005."""
+    return CLAIM_NUMBER.sub(" ", text)
 
 
 def describe_older_version(connection: sqlite3.Connection, source: dict) -> str | None:
