@@ -90,6 +90,36 @@ CREATE TABLE sop_vectors (
     vector     BLOB NOT NULL
 );
 """,
+    # 5. Changes that wait for a person. Only app/actions/confirm.py fills this table. A row stays
+    # after it is confirmed, so it also shows who made the change, when, and what it was before.
+    # AUTOINCREMENT never uses a number twice, so an old screen can't confirm a newer action.
+    """
+CREATE TABLE pending_actions (
+    action_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind         TEXT NOT NULL CHECK (kind IN ('ticket', 'status_update', 'manager_question')),
+    claim_id     TEXT REFERENCES claims (claim_id),
+    old_status   TEXT,
+    new_status   TEXT,
+    category     TEXT,
+    description  TEXT,
+    state        TEXT NOT NULL CHECK (state IN ('waiting', 'done', 'cancelled')),
+    created_by   TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    decided_by   TEXT,
+    decided_at   TEXT,
+    result       TEXT,
+    CHECK ((state = 'waiting') = (decided_by IS NULL))
+);
+""",
+    # 6. Questions that the SOPs could not answer. Only app/actions/confirm.py fills this table.
+    """
+CREATE TABLE manager_questions (
+    question_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+    question     TEXT NOT NULL CHECK (question != ''),
+    asked_by     TEXT NOT NULL,
+    asked_date   TEXT NOT NULL CHECK (date(asked_date) IS asked_date)
+);
+""",
 ]
 
 

@@ -1,6 +1,6 @@
 """Looks up one claim and works out which documents are still missing. It only reads, and uses no AI.
 
-Used by: you, in the terminal. Later in Stage 4 also the assistant, and the check before a status change.
+Used by: you, in the terminal; app/actions/propose.py and confirm.py; the assistant from Stage 4, step 3.
 Edit here: what staff see about a claim, or how missing documents are found.
 To change which documents a claim needs, edit data/rules.csv instead.
 
@@ -13,6 +13,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.actions.status_rules import is_final
 from app.database import connect
 from app.rules.apply_rules import (ASK_MANAGER, RuleAnswer, find_rules, find_sop_notes, is_needed, limit_in_words,
                                    list_sources, long_date, rupees)
@@ -20,7 +21,6 @@ from app.rules.check_rules import split_list
 
 ASK_CLAIM_NUMBER = ("Please tell me the claim number. It starts with CLM. A name is not enough, "
                     "because one customer can have two claims.")
-FINISHED = ("Settled", "Rejected", "Closed")  # nobody waits for documents any more
 
 
 @dataclass
@@ -42,11 +42,11 @@ def describe_claim(connection: sqlite3.Connection, claim_id: str | None) -> Rule
         return RuleAnswer("ask", ASK_CLAIM_NUMBER)
     claim = find_claim(connection, claim_id)
     if claim is None:
-        return RuleAnswer("answer", f"There is no claim with the number {claim_id}. Please check the number.")
+        return RuleAnswer("answer", no_such_claim(claim_id))
     meaning, sources = find_status_meaning(connection, claim["status"])
     text = (f"{claim_id} is a {claim['claim_type'].replace('_', ' ')} claim of {rupees(claim['amount'])}.\n"
             f"Status: {claim['status']}. {meaning}").strip()
-    if claim["status"] not in FINISHED:
+    if not is_final(claim["status"]):  # otherwise nobody waits for documents any more
         check = find_missing_documents(connection, claim)
         text += f"\n\n{describe_documents(check)}"
         sources = sources + check.sources
@@ -57,6 +57,10 @@ def find_claim(connection: sqlite3.Connection, claim_id: str) -> dict | None:
     """The ? keeps the number apart from the command, so that no text can change what the database does."""
     row = connection.execute("SELECT * FROM claims WHERE claim_id = ?", (claim_id,)).fetchone()
     return dict(row) if row else None
+
+
+def no_such_claim(claim_id: str) -> str:
+    return f"There is no claim with the number {claim_id}. Please check the number."
 
 
 def find_missing_documents(connection: sqlite3.Connection, claim: dict) -> DocumentCheck:
@@ -90,15 +94,22 @@ def describe_documents(check: DocumentCheck) -> str:
 
 def find_status_meaning(connection: sqlite3.Connection, status: str) -> tuple[str, list[dict]]:
     """What the SOP says a status means, word for word, and where. Both are empty if it is not found."""
+    section = find_section(connection, "What each status means")
+    start = f"Status: {status} | Meaning: "
+    for line in section["text"].splitlines() if section else []:
+        if line.startswith(start):
+            return line.removeprefix(start), [
+                {"document": section["document"], "section": section["section"], "quote": line}]
+    return "", []
+
+
+def find_section(connection: sqlite3.Connection, title: str) -> dict | None:
+    """The current SOP section with this title, whatever its number. None if it is not found."""
     row = connection.execute(
         """SELECT document, section, text FROM sop_sections
-           WHERE section LIKE '%What each status means' AND status = 'current' AND access = 'All staff'"""
+           WHERE section LIKE ? AND status = 'current' AND access = 'All staff'""", (f"%. {title}",)
     ).fetchone()
-    start = f"Status: {status} | Meaning: "
-    for line in row["text"].splitlines() if row else []:
-        if line.startswith(start):
-            return line.removeprefix(start), [{"document": row["document"], "section": row["section"], "quote": line}]
-    return "", []
+    return dict(row) if row else None
 
 
 def read_claim_number(text: str | None, staff_text: str) -> str | None:
