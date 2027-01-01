@@ -2,6 +2,8 @@
 
 An assistant for insurance claims staff. It answers questions from the company's SOPs and shows the source. It can also look up a claim, raise a ticket or change a claim's status, but only after a person confirms.
 
+**Live demo:** https://opssaathi.streamlit.app/ (no sign-in needed). If the app is asleep, click the wake button and wait for it to start. All visitors share the same sample data; *Reset demo data* on the left brings it back.
+
 ## The problem
 A new claims executive gets a motor claim of ₹5,00,001. Is a second surveyor report needed? The answer is in an SOP, but there are six files, and two of them disagree because one is outdated. At ₹5,00,000 the answer is no. One rupee more, and it is yes.
 
