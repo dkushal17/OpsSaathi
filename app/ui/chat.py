@@ -20,6 +20,7 @@ from app.assistant.answer import answer_question, only_words
 from app.config import LONGEST_QUESTION, QUESTIONS_PER_SESSION, STAFF_NAME
 from app.database import connect, prepare_database, reset_sample_data
 from app.ingest.import_sops import import_sops
+from app.rules.apply_rules import ASK_MANAGER
 from app.rules.load_rules import load_rules
 from app.ui.sources import show_sources
 
@@ -30,6 +31,7 @@ EXAMPLES = [
     "Can we pay a claim in cash?",
 ]
 TYPED_YES = {"yes", "y", "confirm", "ok", "okay", "save", "save it"}
+YOU_DECIDE = "You are the claims manager, so this is your decision."  # a manager sees this in place of ASK_MANAGER
 USE_THE_BUTTON = "Please use the Confirm or Cancel button on the card above. Typing here saves nothing."
 AUDIT_LOG = ("SELECT at AS Time, staff_name AS User, role AS Role, what AS Action, claim_id AS Claim, before AS Before, "
              "after AS After, outcome AS Outcome, reason AS Reason FROM audit_log ORDER BY log_id DESC")
@@ -119,6 +121,8 @@ def find_personal_obstacle(connection: sqlite3.Connection, kind: str) -> str:
         return SWITCHED_OFF
     if not may(current_user(), kind):
         return f"{MANAGERS_ONLY} You are signed in as {role_of(current_user())}."
+    if kind == "manager_question" and role_of(current_user()) == "manager":  # nobody sends a question to themselves
+        return YOU_DECIDE
     return ""
 
 
@@ -138,10 +142,13 @@ def show_message(connection: sqlite3.Connection, number: int, message: dict) -> 
     if message["who"] == "Staff":
         show_question(message["text"])
         return
+    text = message["text"]
+    if role_of(current_user()) == "manager":  # only on the screen: the text that the AI reads later stays the same
+        text = text.replace(ASK_MANAGER, YOU_DECIDE)
     if message.get("is_error"):
-        st.error(message["text"])
+        st.error(text)
     else:
-        st.markdown(message["text"].replace("\n", "  \n"))  # two spaces keep the line break
+        st.markdown(text.replace("\n", "  \n"))  # two spaces keep the line break
     show_sources(connection, message.get("sources", []))
     if message.get("state") == "waiting":
         show_card(number, message)

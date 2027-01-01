@@ -12,9 +12,10 @@ from streamlit.testing.v1 import AppTest
 
 from app.actions.propose import Proposal
 from app.actions.status_rules import ALLOWED_CHANGES
-from app.assistant.answer import Answer
+from app.assistant.answer import DONT_KNOW_CLAIMS, Answer
 from app.config import PROJECT_FOLDER
 from app.database import connect, prepare_database, reset_sample_data
+from app.rules.apply_rules import ASK_MANAGER
 from app.ui import chat
 
 APPROVE = Answer("propose", "Ready to confirm. Nothing is saved yet.", proposal=Proposal(
@@ -131,6 +132,7 @@ def test_the_card_shows_every_line_of_the_preview(screen, ai):
 
 
 def test_a_question_for_the_manager_is_shown_whole(screen, ai):
+    sign_in(screen, "executive_1")
     ai["answers"] = [Answer("dont_know", "I don't know.", proposal=Proposal("manager_question", description="Cash: is it ok?"))]
     ask(screen, "Cash: is it ok?")
     assert [item.value for item in screen.text].count("Cash: is it ok?") == 2  # the question, and the card
@@ -240,6 +242,29 @@ def test_an_executive_gets_no_card_for_a_status_change(screen, ai, file, text):
     ask(screen, text)
     assert "Only a claims manager" in words(screen) and "Confirm" not in [item.label for item in screen.button]
     assert status(file) == "Under Review" and read(file, "SELECT COUNT(*) FROM pending_actions") == 0
+
+
+CASH = Answer("dont_know", DONT_KNOW_CLAIMS, proposal=Proposal("manager_question", description="Can we pay in cash?"))
+
+
+@pytest.mark.parametrize("name", ["executive_1", "admin_1"])
+def test_others_can_send_an_open_question_to_the_manager(screen, ai, file, name):
+    sign_in(screen, name)
+    ai["answers"] = [CASH]
+    ask(screen, "Can we pay in cash?")
+    assert DONT_KNOW_CLAIMS in words(screen) and chat.YOU_DECIDE not in words(screen)
+    button(screen, "Confirm").click().run()
+    assert read(file, "SELECT question FROM manager_questions") == "Can we pay in cash?"
+
+
+def test_a_manager_is_not_told_to_ask_the_manager(screen, ai, file):
+    ai["answers"] = [CASH, PLAIN]
+    ask(screen, "Can we pay in cash?")
+    assert "I don't know" in words(screen) and chat.YOU_DECIDE in words(screen)
+    assert ASK_MANAGER not in words(screen) and "Confirm" not in [item.label for item in screen.button]
+    assert read(file, "SELECT COUNT(*) FROM pending_actions") == 0
+    ask(screen, "When can we close a claim?")
+    assert chat.YOU_DECIDE not in str(ai["earlier"][-1])  # the AI reads the same text for every role
 
 
 def test_the_change_is_logged_under_the_chosen_user(screen, ai, file):
