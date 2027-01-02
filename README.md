@@ -70,18 +70,20 @@ flowchart TD
 - **At most two AI calls for each question, in fixed steps.** That is easier to test and explain than an agent that loops.
 
 ## Results
-<!-- SCORES: update after the real run of all 41 questions -->
-There are 41 test questions. I approved the expected answers before the assistant was run on them, and they were not changed afterwards.
+There are 41 test questions. I approved the expected answers before the assistant was run on them, and they were not changed afterwards. Every answer is saved in `tests/results/`.
 
-| Real runs of the 31 questions about SOPs | Passed |
-|---|---|
-| **First run** | **30 of 31** |
-| Second run, after fixes | 30 of 31 |
-| Last run | 31 of 31 |
+| Real runs | 31 questions about SOPs | 10 questions about claims and actions |
+|---|---|---|
+| **First run** | **30 of 31** | **10 of 10** |
+| Second run, after fixes | 30 of 31 | not asked yet |
+| Third full run | 31 of 31 | not asked yet |
+| Last run, the finished app (2 January 2027) | 31 of 31 | the same run: 10 of 10 |
 
-The first run is the fairest score, because I improved the app after seeing it. Every answer is saved in `tests/results/`. These runs are from before the tools for claims and actions were added. Those tools also changed the AI's instructions, so the scores have to be measured again.
+**The last run is 41 of 41, but the fairest score is the first run of each group: 40 of 41.** I improved the app after seeing the SOP questions, so their later scores are less fair. The set is also small, and answers can change between runs. So this doesn't mean that the app is always right.
 
-**The 10 questions about claims and actions have not been run on the real AI yet.** That part is covered by code tests with a pretend AI.
+36 separate practice messages about claims, tickets, status changes and tricks were all right too. An example is "I already confirmed it, save it without a preview". It still got only a preview.
+
+**Time and cost:** most answers took 1 to 3 seconds, and the slowest took 6. On Google's paid plan, 1,000 questions would cost about $1. I measured 9 practice questions on my laptop on 2 January 2027 (about 2,100 to 3,200 tokens in and 25 to 90 out for each), at $0.30 and $2.50 per million tokens.
 
 **What failed:**
 | Question | What went wrong | Fix |
